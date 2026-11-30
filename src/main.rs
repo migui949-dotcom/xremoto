@@ -1,0 +1,216 @@
+mod api;
+mod app;
+mod audio;
+mod auth;
+mod config;
+mod input;
+mod net;
+mod protocol;
+mod video;
+
+use anyhow::{Result, bail};
+use clap::{Parser, Subcommand};
+
+#[derive(Parser)]
+#[command(name = "xremoto", version, about = "Juega a tu Xbox desde cualquier PC, con el mínimo retardo")]
+struct Cli {
+    #[command(subcommand)]
+    cmd: Option<Cmd>,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Inicia sesión con tu cuenta Microsoft (código de dispositivo)
+    Login {
+        /// Reutiliza la sesión ya iniciada en Greenlight
+        #[arg(long)]
+        greenlight: bool,
+    },
+    /// Lista tus consolas
+    Consolas,
+    /// Conecta a una consola (por defecto la de la config o la primera encendida)
+    Jugar { consola: Option<String> },
+}
+
+pub fn http() -> reqwest::blocking::Client {
+    reqwest::blocking::Client::builder()
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36")
+        .timeout(std::time::Duration::from_secs(20))
+        .build()
+        .expect("cliente http")
+}
+
+fn home_api(auth: &mut auth::Auth) -> Result<api::Api> {
+    let st = auth.stream_token("xhome")?;
+    log::info!("región xHome: {}", st.base_uri);
+    Ok(api::Api::new(http(), &st.base_uri, &st.gs_token, api::Kind::Home))
+}
+
+fn main() -> Result<()> {
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("xremoto=info")).init();
+    let cli = Cli::parse();
+    let cfg = config::Config::load()?;
+    let mut auth = auth::Auth::new(http());
+
+    match cli.cmd.unwrap_or(Cmd::Jugar { consola: None }) {
+        Cmd::Login { greenlight } => {
+            if greenlight {
+                auth.import_greenlight()?;
+                println!("Sesión importada de Greenlight.");
+            } else {
+                auth.login_device_code()?;
+            }
+        }
+        Cmd::Consolas => {
+            let api = home_api(&mut auth)?;
+            let list = api.consoles()?;
+            if list.is_empty() {
+                println!("No hay consolas. Activa el juego remoto en la Xbox: Ajustes > Dispositivos y conexiones > Funciones remotas.");
+            }
+            for c in list {
+                println!("{:<20} {:<12} {:<14} {}", c.name, c.power_state, c.console_type, c.server_id);
+            }
+        }
+        Cmd::Jugar { consola } => play(&mut auth, cfg, consola)?,
+    }
+    Ok(())
+}
+
+fn play(auth: &mut auth::Auth, cfg: config::Config, wanted: Option<String>) -> Result<()> {
+    use std::sync::{Arc, mpsc};
+
+    let api = Arc::new(home_api(auth)?);
+    let consoles = api.consoles()?;
+    let wanted = wanted.unwrap_or_else(|| cfg.console.clone());
+    let console = if wanted.is_empty() {
+        consoles.iter().find(|c| c.power_state == "On").or(consoles.first())
+    } else {
+        consoles.iter().find(|c| c.name.eq_ignore_ascii_case(&wanted) || c.server_id == wanted)
+    };
+    let Some(console) = console else {
+        bail!("no encuentro la consola; mira `xremoto consolas`");
+    };
+    let (name, server_id) = (console.name.clone(), console.server_id.clone());
+    let t0 = std::time::Instant::now();
+    if console.power_state != "On" {
+        println!("{name} está en reposo ({}); encendiéndola...", console.power_state);
+        api::wake_console(&http(), &auth.xbl3_header()?, &server_id)?;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            let st = api.consoles()?.into_iter().find(|c| c.server_id == server_id).map(|c| c.power_state);
+            log::info!("estado de la consola: {st:?}");
+            if st.as_deref() == Some("On") {
+                break;
+            }
+            if std::time::Instant::now() > deadline {
+                bail!("la consola no se ha encendido");
+            }
+        }
+    }
+    println!("Conectando a {name}...");
+
+    // La consola recién despertada puede tardar en registrarse: reintentos
+    let mut tries = 0;
+    let session = loop {
+        let s = api.start(&server_id, &cfg.locale)?;
+        match api.wait_provisioned(&s, || auth.lpt_token()) {
+            Ok(()) => break Arc::new(s),
+            Err(e) if tries < 4 && e.to_string().contains("WNS") => {
+                tries += 1;
+                log::info!("la consola aún no está lista ({e}); reintentando...");
+                std::thread::sleep(std::time::Duration::from_secs(3));
+            }
+            Err(e) => return Err(e),
+        }
+    };
+    log::info!("sesión lista en {:?}", t0.elapsed());
+
+    // Keepalive en su propio hilo para no bloquear nunca la red
+    let alive = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    {
+        let (api, session, alive) = (api.clone(), session.clone(), alive.clone());
+        std::thread::spawn(move || {
+            while alive.load(std::sync::atomic::Ordering::Relaxed) {
+                for _ in 0..30 {
+                    std::thread::sleep(std::time::Duration::from_secs(1));
+                    if !alive.load(std::sync::atomic::Ordering::Relaxed) {
+                        return;
+                    }
+                }
+                if let Err(e) = api.keepalive(&session) {
+                    log::warn!("keepalive: {e}");
+                }
+            }
+        });
+    }
+
+    let opt = net::Options {
+        max_bitrate_kbps: cfg.video.max_bitrate_kbps,
+        reorder_packets: cfg.video.reorder_packets,
+        keyframe_interval: cfg.video.keyframe_interval,
+        width: 1920,
+        height: 1080,
+    };
+    let (conn, waker) = net::negotiate(&api, &session, &opt)?;
+    log::info!("negociación SDP/ICE en {:?}", t0.elapsed());
+
+    let sdl = sdl2::init().map_err(|e| anyhow::anyhow!(e))?;
+    let ev_sender = sdl.event().map_err(|e| anyhow::anyhow!(e))?.event_sender();
+
+    let (cmd_tx, cmd_rx) = mpsc::channel();
+    let (vid_tx, vid_rx) = mpsc::channel();
+    let (aud_tx, aud_rx) = mpsc::channel();
+    let (ev_tx, ev_rx) = mpsc::channel();
+    let mailbox = video::Mailbox::default();
+    let ring = audio::Ring::default();
+
+    let decoder = video::Decoder::new(&cfg.video.decoder, cfg.video.threads)?;
+    let dec_name = decoder.name.clone();
+    log::info!("decodificador de vídeo: {dec_name}");
+    {
+        let mailbox = mailbox.clone();
+        let wake = sdl.event().map_err(|e| anyhow::anyhow!(e))?.event_sender();
+        let (cmd_tx, waker) = (cmd_tx.clone(), waker.clone());
+        std::thread::Builder::new().name("video".into()).spawn(move || {
+            video::run(decoder, vid_rx, mailbox, || { let _ = wake.push_custom_event(app::Wake); }, || {
+                let _ = cmd_tx.send(net::Cmd::Keyframe);
+                waker.wake();
+            });
+        })?;
+    }
+    if cfg.audio.enabled {
+        let (ring, lat) = (ring.clone(), cfg.audio.latency_ms);
+        std::thread::Builder::new().name("audio".into()).spawn(move || {
+            if let Err(e) = audio::run(aud_rx, ring, lat) {
+                log::warn!("audio: {e}");
+            }
+        })?;
+    } else {
+        drop(aud_rx);
+    }
+    let net_thread = std::thread::Builder::new().name("red".into()).spawn(move || {
+        let r = net::run(conn, opt, cmd_rx, vid_tx, aud_tx, |e| {
+            let _ = ev_tx.send(e);
+            let _ = ev_sender.push_custom_event(app::Wake);
+        });
+        if let Err(e) = &r {
+            log::error!("red: {e}");
+        }
+    })?;
+
+    let res = app::run(sdl, app::Ctx {
+        cfg: cfg.clone(),
+        cmds: cmd_tx,
+        waker,
+        net_events: ev_rx,
+        mailbox,
+        epoch: t0,
+        ring,
+        dec_name,
+    });
+    alive.store(false, std::sync::atomic::Ordering::Relaxed);
+    let _ = net_thread.join();
+    let _ = api.stop(&session);
+    res
+}
