@@ -5,6 +5,7 @@ mod auth;
 mod config;
 mod input;
 mod net;
+mod panel;
 mod protocol;
 mod video;
 
@@ -28,6 +29,8 @@ enum Cmd {
     },
     /// Lista tus consolas
     Consolas,
+    /// Abre el panel de ajustes (teclas, ratón, vídeo, audio)
+    Ajustes,
     /// Conecta a una consola (por defecto la de la config o la primera encendida)
     Jugar { consola: Option<String> },
 }
@@ -72,6 +75,7 @@ fn main() -> Result<()> {
             }
         }
         Cmd::Jugar { consola } => play(&mut auth, cfg, consola)?,
+        Cmd::Ajustes => panel::run()?,
     }
     Ok(())
 }

@@ -116,7 +116,7 @@ impl Default for Input {
             ("Space", "A"), ("Return", "A"), ("Left Ctrl", "B"), ("Backspace", "B"),
             ("R", "X"), ("E", "Y"), ("F", "Y"),
             ("Q", "LB"), ("Tab", "RB"),
-            ("Mouse1", "RT"), ("Mouse3", "LT"), ("Mouse2", "RS"),
+            ("Mouse1", "RT"), ("Mouse2", "LT"), ("Mouse3", "RS"),
             ("Left Shift", "LS"), ("C", "RS"),
             ("Escape", "Menu"), ("M", "Menu"), ("V", "View"), ("Home", "Nexus"),
             ("1", "Left"), ("2", "Up"), ("3", "Right"), ("4", "Down"),
