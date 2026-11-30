@@ -104,6 +104,7 @@ Pulsa **+** junto a cualquier botón del mando y después la tecla o el botón d
 - **No aparece ninguna consola** → activa *Funciones remotas* en la Xbox y pulsa *Actualizar lista*.
 - **Netflix / YouTube se ven en negro** → la Xbox bloquea las apps de vídeo en el juego remoto (protección anticopia). Velas directamente en el PC.
 - **Tirones por WiFi** → baja la calidad a *Media* o *Baja*, y si sigue, sube *Búfer de reordenado* a 30.
+- **Aviso «vídeo sin aceleración»** → xremoto detecta tu gráfica y te dice qué controlador instalar para que decodifique la gráfica en vez del procesador.
 - **El instalador avisa de que falta libva** → instala el paquete que indica (`libva2` en Ubuntu/Debian, `libva` en Fedora/Arch).
 
 ## 🗑️ Desinstalar

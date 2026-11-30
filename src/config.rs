@@ -42,6 +42,8 @@ pub struct Video {
     pub resolution: String,
     /// Escalado: "linear" (suave) o "nearest" (más nítido / más barato).
     pub scale_quality: String,
+    /// Avisar si el vídeo acaba decodificándose por software.
+    pub avisar_software: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -101,6 +103,7 @@ impl Default for Video {
             max_bitrate_kbps: 0,
             resolution: "1080p".into(),
             scale_quality: "linear".into(),
+            avisar_software: true,
         }
     }
 }
@@ -147,6 +150,17 @@ impl Video {
 impl Config {
     pub fn path() -> PathBuf {
         config_dir().join("config.toml")
+    }
+
+    /// Desactiva el aviso de decodificación por software (conserva el resto del archivo).
+    pub fn save_no_software_warning() -> Result<()> {
+        let p = Self::path();
+        let mut doc: toml::Table = toml::from_str(&std::fs::read_to_string(&p)?)?;
+        if let Some(toml::Value::Table(v)) = doc.get_mut("video") {
+            v.insert("avisar_software".into(), toml::Value::Boolean(false));
+        }
+        std::fs::write(&p, toml::to_string_pretty(&doc)?)?;
+        Ok(())
     }
 
     /// Guarda solo la sensibilidad del ratón (conserva el resto del archivo tal cual).

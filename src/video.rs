@@ -117,6 +117,10 @@ fn open(decoder: &str, threads: usize) -> Result<Decoder> {
 }
 
 impl Decoder {
+    pub fn is_hw(&self) -> bool {
+        self.hw
+    }
+
     pub fn new(pref: &str, threads: usize) -> Result<Decoder> {
         ff::init()?;
         let order: Vec<&str> = match pref {

@@ -3,6 +3,7 @@ mod app;
 mod audio;
 mod auth;
 mod config;
+mod hwhint;
 mod input;
 mod net;
 mod panel;
@@ -110,6 +111,17 @@ fn play(auth: &mut auth::Auth, cfg: config::Config, wanted: Option<String>) -> R
     let mut api = home_api(auth)?;
     api.set_resolution(w, h);
     let api = Arc::new(api);
+
+    // Decodificador primero: si hay que avisar, que sea antes de abrir la sesión con la consola.
+    let decoder = video::Decoder::new(&cfg.video.decoder, cfg.video.threads)?;
+    let dec_name = decoder.name.clone();
+    log::info!("decodificador de vídeo: {dec_name}");
+    if !decoder.is_hw() && cfg.video.decoder == "auto" && cfg.video.avisar_software {
+        log::warn!("{}", hwhint::message());
+        if hwhint::show() {
+            let _ = config::Config::save_no_software_warning();
+        }
+    }
     let consoles = api.consoles()?;
     let wanted = wanted.unwrap_or_else(|| cfg.console.clone());
     let console = if wanted.is_empty() {
@@ -195,9 +207,6 @@ fn play(auth: &mut auth::Auth, cfg: config::Config, wanted: Option<String>) -> R
     let mailbox = video::Mailbox::default();
     let ring = audio::Ring::default();
 
-    let decoder = video::Decoder::new(&cfg.video.decoder, cfg.video.threads)?;
-    let dec_name = decoder.name.clone();
-    log::info!("decodificador de vídeo: {dec_name}");
     {
         let mailbox = mailbox.clone();
         let wake = sdl.event().map_err(|e| anyhow::anyhow!(e))?.event_sender();
