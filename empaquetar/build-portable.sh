@@ -3,8 +3,8 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VER="$(grep -m1 '^version' "$ROOT/Cargo.toml" | cut -d'"' -f2)"
-NAME="xbox-mirror"
-TARBALL="xbox-mirror-linux-x86_64.tar.gz"   # nombre fijo: el enlace «latest/download» no cambia
+NAME="xremoto"
+TARBALL="xremoto-linux-x86_64.tar.gz"   # nombre fijo: el enlace «latest/download» no cambia
 ENGINE="$(command -v podman || command -v docker)"
 
 "$ENGINE" build -q -t xremoto-build "$ROOT/empaquetar" >/dev/null
@@ -25,7 +25,7 @@ ENGINE="$(command -v podman || command -v docker)"
 DIST="$ROOT/dist/$NAME"
 rm -rf "$DIST" && mkdir -p "$DIST"
 cp "$ROOT/target-portable/release/xremoto" "$DIST/"
-cp "$ROOT/empaquetar/"{instalar.sh,desinstalar.sh,LEEME.txt,xbox-mirror.svg} "$DIST/"
+cp "$ROOT/empaquetar/"{instalar.sh,desinstalar.sh,LEEME.txt,xremoto.svg} "$DIST/"
 chmod +x "$DIST/"*.sh "$DIST/xremoto"
 echo "$VER" > "$DIST/VERSION"
 tar -C "$ROOT/dist" -czf "$ROOT/dist/$TARBALL" "$NAME"

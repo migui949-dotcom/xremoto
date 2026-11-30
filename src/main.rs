@@ -59,7 +59,7 @@ fn main() -> Result<()> {
         if gui {
             let _ = sdl2::messagebox::show_simple_message_box(
                 sdl2::messagebox::MessageBoxFlag::ERROR,
-                "Xbox Mirror",
+                "xremoto",
                 &format!("{e:#}"),
                 None,
             );

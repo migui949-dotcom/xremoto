@@ -1,16 +1,16 @@
 <div align="center">
 
-<img src="empaquetar/xbox-mirror.svg" width="110" alt="">
+<img src="empaquetar/xremoto.svg" width="110" alt="">
 
-# Xbox Mirror
+# xremoto
 
 **Juega a tu Xbox desde cualquier PC con Linux, con el mínimo retardo.**
 
-<a href="https://github.com/migui949-dotcom/xremoto/releases/latest/download/xbox-mirror-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/⬇_Descargar-Xbox_Mirror_para_Linux-107C10?style=for-the-badge" alt="Descargar Xbox Mirror para Linux" height="48"></a>
+<a href="https://github.com/migui949-dotcom/xremoto/releases/latest/download/xremoto-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/⬇_Descargar-xremoto_para_Linux-107C10?style=for-the-badge" alt="Descargar xremoto para Linux" height="48"></a>
 
 <sub>Linux de 64 bits · Ubuntu 22.04+, Linux Mint 21+, Debian 12+, Fedora, Arch, openSUSE…</sub>
 
-<img src="docs/capturas/partida.png" width="760" alt="Xbox Mirror mostrando el inicio de la Xbox">
+<img src="docs/capturas/partida.png" width="760" alt="xremoto mostrando el inicio de la Xbox">
 
 </div>
 
@@ -20,20 +20,20 @@
 
 1. **Descarga** el archivo pulsando el botón verde de arriba
    (o en la página de [**Releases**](https://github.com/migui949-dotcom/xremoto/releases/latest), apartado *Assets*:
-   `xbox-mirror-linux-x86_64.tar.gz`).
-2. **Descomprímelo**: clic derecho sobre el archivo → *Extraer aquí*. Aparece la carpeta `xbox-mirror`.
+   `xremoto-linux-x86_64.tar.gz`).
+2. **Descomprímelo**: clic derecho sobre el archivo → *Extraer aquí*. Aparece la carpeta `xremoto`.
 3. **Instala**: entra en la carpeta, clic derecho en un hueco vacío → *Abrir en terminal*, y escribe:
    ```sh
    ./instalar.sh
    ```
    No pide contraseña: se instala solo para tu usuario.
-4. Abre **«Xbox Mirror — Ajustes»** desde el menú de aplicaciones y pulsa **Iniciar sesión**.
+4. Abre **«xremoto — Ajustes»** desde el menú de aplicaciones y pulsa **Iniciar sesión**.
 
 ¿Prefieres la terminal? Todo de una vez:
 
 ```sh
-curl -fLO https://github.com/migui949-dotcom/xremoto/releases/latest/download/xbox-mirror-linux-x86_64.tar.gz
-tar -xzf xbox-mirror-linux-x86_64.tar.gz && ./xbox-mirror/instalar.sh
+curl -fLO https://github.com/migui949-dotcom/xremoto/releases/latest/download/xremoto-linux-x86_64.tar.gz
+tar -xzf xremoto-linux-x86_64.tar.gz && ./xremoto/instalar.sh
 ```
 
 > 🔒 Mientras el repositorio sea privado, la descarga solo funciona estando conectado a GitHub con una cuenta con acceso.
@@ -46,11 +46,11 @@ tar -xzf xbox-mirror-linux-x86_64.tar.gz && ./xbox-mirror/instalar.sh
 ### 1. Prepara la Xbox (una sola vez)
 
 - **Ajustes › Dispositivos y conexiones › Funciones remotas** → activa *Habilitar funciones remotas*.
-- **Ajustes › General › Modo de energía** → *Suspensión* (así Xbox Mirror puede encenderla a distancia).
+- **Ajustes › General › Modo de energía** → *Suspensión* (así xremoto puede encenderla a distancia).
 
 ### 2. Inicia sesión
 
-En **Xbox Mirror — Ajustes › Cuenta**, pulsa **Iniciar sesión**. Se abre el navegador: introduce el código
+En **xremoto — Ajustes › Cuenta**, pulsa **Iniciar sesión**. Se abre el navegador: introduce el código
 que te muestra la app y entra con la cuenta de Microsoft de tu Xbox.
 
 <img src="docs/capturas/login.png" width="560" alt="Pestaña Cuenta sin sesión iniciada">
@@ -61,7 +61,7 @@ Cuando termines verás tus consolas. Elige una (o déjalo en *Automática*) y pu
 
 ### 3. ¡A jugar!
 
-A partir de ahora basta con abrir **Xbox Mirror** desde el menú. Si la consola está en reposo, se enciende sola.
+A partir de ahora basta con abrir **xremoto** desde el menú. Si la consola está en reposo, se enciende sola.
 
 | Tecla | Acción |
 |---|---|
@@ -109,7 +109,7 @@ Pulsa **+** junto a cualquier botón del mando y después la tecla o el botón d
 ## 🗑️ Desinstalar
 
 ```sh
-~/.local/opt/xbox-mirror/desinstalar.sh
+~/.local/opt/xremoto/desinstalar.sh
 ```
 
 ---
@@ -130,4 +130,4 @@ cargo build --release        # necesita SDL2 y libva (-devel), clang/libclang, g
 
 </details>
 
-<sub>Proyecto no oficial, sin relación con Microsoft. Xbox es una marca de Microsoft Corporation.</sub>
+<sub>Proyecto no oficial, sin relación con Microsoft ni respaldado por ella. Xbox es una marca registrada de Microsoft Corporation.<br>Licencia [MIT](LICENSE).</sub>

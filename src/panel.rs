@@ -525,7 +525,7 @@ impl Panel {
         match r {
             Ok(()) => {
                 self.dirty = false;
-                self.msg = Some(("Guardado. Se aplica la próxima vez que abras Xbox Mirror.".into(), true));
+                self.msg = Some(("Guardado. Se aplica la próxima vez que abras xremoto.".into(), true));
             }
             Err(e) => self.msg = Some((format!("No se pudo guardar: {e}"), false)),
         }
@@ -542,7 +542,7 @@ impl eframe::App for Panel {
                 }
             }
             ui.horizontal(|ui| {
-                ui.heading("Xbox Mirror");
+                ui.heading("xremoto");
                 ui.add_space(20.0);
                 ui.selectable_value(&mut self.tab, Tab::Cuenta, "Cuenta");
                 ui.selectable_value(&mut self.tab, Tab::Controles, "Controles");
@@ -583,13 +583,13 @@ impl eframe::App for Panel {
 pub fn run() -> Result<()> {
     let opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("Xbox Mirror — Ajustes")
+            .with_title("xremoto — Ajustes")
             .with_app_id("xremoto-ajustes")
             .with_inner_size([760.0, 780.0])
             .with_min_inner_size([560.0, 480.0]),
         ..Default::default()
     };
-    eframe::run_native("Xbox Mirror — Ajustes", opts, Box::new(|cc| {
+    eframe::run_native("xremoto — Ajustes", opts, Box::new(|cc| {
         load_symbol_font(&cc.egui_ctx);
         cc.egui_ctx.set_zoom_factor(1.1);
         Ok(Box::new(Panel::new()?))

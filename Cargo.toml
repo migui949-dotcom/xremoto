@@ -1,7 +1,10 @@
 [package]
 name = "xremoto"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
+license = "MIT"
+description = "Cliente nativo para jugar a tu Xbox en remoto desde Linux con el mínimo retardo"
+repository = "https://github.com/migui949-dotcom/xremoto"
 
 [dependencies]
 anyhow = "1.0.105"
