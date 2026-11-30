@@ -38,6 +38,8 @@ pub struct Video {
     pub reorder_packets: usize,
     /// Kbps máximos anunciados en el SDP (0 = lo que decida la consola).
     pub max_bitrate_kbps: u32,
+    /// "1080p" o "720p" (720p gasta bastante menos conexión).
+    pub resolution: String,
     /// Escalado: "linear" (suave) o "nearest" (más nítido / más barato).
     pub scale_quality: String,
 }
@@ -97,6 +99,7 @@ impl Default for Video {
             keyframe_interval: 0,
             reorder_packets: 15,
             max_bitrate_kbps: 0,
+            resolution: "1080p".into(),
             scale_quality: "linear".into(),
         }
     }
@@ -132,6 +135,12 @@ impl Default for Input {
             grab_mouse: true,
             keys: keys.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
         }
+    }
+}
+
+impl Video {
+    pub fn dims(&self) -> (u32, u32) {
+        if self.resolution.trim() == "720p" { (1280, 720) } else { (1920, 1080) }
     }
 }
 

@@ -278,6 +278,41 @@ impl Panel {
     fn video(&mut self, ui: &mut egui::Ui) {
         let c = &mut self.cfg;
         let mut ch = false;
+        ui.heading("Calidad según tu conexión");
+        ui.label(RichText::new("Si la conexión va mal (WiFi, fuera de casa), baja la calidad: menos datos = menos cortes. Siempre a 60 fps.").weak());
+        ui.add_space(4.0);
+        const PRESETS: &[(&str, &str, u32, &str)] = &[
+            ("Máxima", "1080p", 0, "1080p sin límite (~15-20 Mbps). Cable o WiFi muy bueno."),
+            ("Alta", "1080p", 10000, "1080p, hasta 10 Mbps."),
+            ("Media", "720p", 6000, "720p, hasta 6 Mbps. WiFi normal."),
+            ("Baja", "720p", 3000, "720p, hasta 3 Mbps. Conexión mala o fuera de casa."),
+            ("Mínima", "720p", 1500, "720p, hasta 1,5 Mbps. Solo si todo lo demás va a tirones."),
+        ];
+        ui.horizontal_wrapped(|ui| {
+            for (name, res, kbps, tip) in PRESETS {
+                let on = c.video.resolution == *res && c.video.max_bitrate_kbps == *kbps;
+                if ui.selectable_label(on, *name).on_hover_text(*tip).clicked() {
+                    c.video.resolution = res.to_string();
+                    c.video.max_bitrate_kbps = *kbps;
+                    ch = true;
+                }
+            }
+        });
+        ui.add_space(6.0);
+        egui::Grid::new("calidad").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
+            ui.label("Resolución");
+            egui::ComboBox::from_id_salt("res").selected_text(&c.video.resolution).show_ui(ui, |ui| {
+                for r in ["1080p", "720p"] {
+                    ch |= ui.selectable_value(&mut c.video.resolution, r.to_string(), r).changed();
+                }
+            });
+            ui.end_row();
+            ui.label("Bitrate máximo (kbps)").on_hover_text("0 = sin límite (lo decide la consola)");
+            ch |= ui.add(egui::Slider::new(&mut c.video.max_bitrate_kbps, 0..=30000).step_by(500.0)
+                .custom_formatter(|v, _| if v == 0.0 { "sin límite".into() } else { format!("{:.1} Mbps", v / 1000.0) })).changed();
+            ui.end_row();
+        });
+        ui.add_space(14.0);
         ui.heading("Vídeo");
         egui::Grid::new("video").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
             ui.label("Pantalla completa al abrir");

@@ -33,6 +33,7 @@ pub struct Api {
     base: String,
     token: String,
     kind: Kind,
+    res: (u32, u32),
 }
 
 pub struct Session {
@@ -53,8 +54,8 @@ fn device_info(width: u32, height: u32) -> String {
         }},
         "dev": {
             "hw": {"make": "Microsoft", "model": "unknown", "sdktype": "web"},
-            // os.name=windows desbloquea 1080p en xCloud
-            "os": {"name": "windows", "ver": "22631.2715", "platform": "desktop"},
+            // os.name=windows desbloquea 1080p; android limita a 720p
+            "os": {"name": if height >= 1080 { "windows" } else { "android" }, "ver": "22631.2715", "platform": "desktop"},
             "displayInfo": {
                 "dimensions": {"widthInPixels": width, "heightInPixels": height},
                 "pixelDensity": {"dpiX": 1, "dpiY": 1}
@@ -67,14 +68,18 @@ fn device_info(width: u32, height: u32) -> String {
 
 impl Api {
     pub fn new(http: Client, base_uri: &str, token: &str, kind: Kind) -> Self {
-        Api { http, base: base_uri.trim_end_matches('/').to_string(), token: token.into(), kind }
+        Api { http, base: base_uri.trim_end_matches('/').to_string(), token: token.into(), kind, res: (1920, 1080) }
+    }
+
+    pub fn set_resolution(&mut self, w: u32, h: u32) {
+        self.res = (w, h);
     }
 
     fn req(&self, b: RequestBuilder) -> RequestBuilder {
         b.bearer_auth(&self.token)
             .header("X-Gssv-Client", "XboxComBrowser")
             .header("Accept", "application/json")
-            .header("X-MS-Device-Info", device_info(1920, 1080))
+            .header("X-MS-Device-Info", device_info(self.res.0, self.res.1))
     }
 
     fn get(&self, path: &str) -> Result<(u16, String)> {
@@ -131,7 +136,7 @@ impl Api {
                 "useIceConnection": false,
                 "timezoneOffsetMinutes": tz,
                 "sdkType": "web",
-                "osName": "windows"
+                "osName": if self.res.1 >= 1080 { "windows" } else { "android" }
             },
             "serverId": if self.kind == Kind::Home { target } else { "" },
             "fallbackRegionNames": []

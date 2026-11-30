@@ -83,7 +83,10 @@ fn main() -> Result<()> {
 fn play(auth: &mut auth::Auth, cfg: config::Config, wanted: Option<String>) -> Result<()> {
     use std::sync::{Arc, mpsc};
 
-    let api = Arc::new(home_api(auth)?);
+    let (w, h) = cfg.video.dims();
+    let mut api = home_api(auth)?;
+    api.set_resolution(w, h);
+    let api = Arc::new(api);
     let consoles = api.consoles()?;
     let wanted = wanted.unwrap_or_else(|| cfg.console.clone());
     let console = if wanted.is_empty() {
@@ -153,8 +156,8 @@ fn play(auth: &mut auth::Auth, cfg: config::Config, wanted: Option<String>) -> R
         max_bitrate_kbps: cfg.video.max_bitrate_kbps,
         reorder_packets: cfg.video.reorder_packets,
         keyframe_interval: cfg.video.keyframe_interval,
-        width: 1920,
-        height: 1080,
+        width: w,
+        height: h,
     };
     let (conn, waker) = net::negotiate(&api, &session, &opt)?;
     log::info!("negociación SDP/ICE en {:?}", t0.elapsed());
