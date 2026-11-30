@@ -340,7 +340,7 @@ pub fn run(
             st_bytes = 0;
             st_frames = 0;
             st_lost = 0;
-            log::info!("timestamps únicos/s: {st_unique}");
+            log::debug!("timestamps únicos/s: {st_unique}");
             st_unique = 0;
             st_t = Instant::now();
         }

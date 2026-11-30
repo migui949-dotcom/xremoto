@@ -67,6 +67,7 @@ pub struct Decoder {
     dec: ff::decoder::Video,
     hw: bool,
     pub name: String,
+    pub last_count: u32,
     frame: ff::frame::Video,
     sw: ff::frame::Video,
 }
@@ -108,6 +109,7 @@ fn open(decoder: &str, threads: usize) -> Result<Decoder> {
     Ok(Decoder {
         dec,
         hw,
+        last_count: 0,
         name: if hw { decoder.to_string() } else { base },
         frame: ff::frame::Video::empty(),
         sw: ff::frame::Video::empty(),
@@ -141,7 +143,9 @@ impl Decoder {
             return Err(anyhow!("send_packet: {e}"));
         }
         let mut out = None;
+        self.last_count = 0;
         while self.dec.receive_frame(&mut self.frame).is_ok() {
+            self.last_count += 1;
             let src = if self.hw && unsafe { (*self.frame.as_ptr()).hw_frames_ctx.is_null() == false } {
                 unsafe {
                     let r = ffi::av_hwframe_transfer_data(self.sw.as_mut_ptr(), self.frame.as_ptr(), 0);
@@ -184,8 +188,17 @@ fn to_frame(f: &ff::frame::Video, p: &VideoPacket) -> Result<Frame> {
 /// Hilo de decodificación: consume paquetes y deja el último frame en el buzón.
 pub fn run(mut dec: Decoder, rx: Receiver<VideoPacket>, mailbox: Mailbox, notify: impl Fn(), on_error: impl Fn()) {
     let mut errors = 0;
+    let (mut n_in, mut n_out, mut n_multi, mut t) = (0u32, 0u32, 0u32, Instant::now());
     while let Ok(p) = rx.recv() {
-        match dec.decode(&p) {
+        n_in += 1;
+        if t.elapsed().as_secs() >= 1 {
+            log::debug!("decodificador: entran {n_in}, salen {n_out}, varios-por-paquete {n_multi}");
+            n_in = 0; n_out = 0; n_multi = 0; t = Instant::now();
+        }
+        let r = dec.decode(&p);
+        if let Ok(Some(_)) = &r { n_out += 1; }
+        if dec.last_count > 1 { n_multi += 1; }
+        match r {
             Ok(Some(f)) => {
                 errors = 0;
                 if mailbox.put(f) { mailbox.1.fetch_add(1, std::sync::atomic::Ordering::Relaxed); }

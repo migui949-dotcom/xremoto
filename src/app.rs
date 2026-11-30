@@ -24,6 +24,7 @@ pub struct Stats {
     dec_sum: f32,
     t: Instant,
     net: String,
+    netlog: String,
     pub dec_name: String,
 }
 
@@ -114,7 +115,7 @@ pub fn run(sdl: sdl2::Sdl, ctx: Ctx) -> Result<()> {
     let mut meta: Vec<FrameMetadata> = Vec::new();
     let mut last_sent: Vec<protocol::Gamepad> = Vec::new();
     let mut last_send = Instant::now();
-    let mut stats = Stats { frames: 0, dropped: 0, lat_sum: 0.0, dec_sum: 0.0, t: Instant::now(), net: String::new(), dec_name: ctx.dec_name.clone() };
+    let mut stats = Stats { frames: 0, dropped: 0, lat_sum: 0.0, dec_sum: 0.0, t: Instant::now(), net: String::new(), netlog: String::new(), dec_name: ctx.dec_name.clone() };
     let mut status = String::from("Conectando...");
     let mut pump = sdl.event_pump().map_err(|e| anyhow!(e))?;
     let mouse = sdl.mouse();
@@ -210,7 +211,7 @@ pub fn run(sdl: sdl2::Sdl, ctx: Ctx) -> Result<()> {
                 NetEvent::Connected => {}
                 NetEvent::Rumble(r) => input.rumble(&r),
                 NetEvent::Stats { kbps, fps, lost } => {
-                    log::info!("red: {kbps} kbps, {fps} fps, {lost} pérdidas · pintados {} · decod {:.1} ms · llegada→pantalla {:.1} ms · audio en cola {} · pisados {} · sin salida {}", stats.frames, stats.dec_sum / stats.frames.max(1) as f32, stats.lat_sum / stats.frames.max(1) as f32, ctx.ring.0.lock().map(|q| q.len()).unwrap_or(0), ctx.mailbox.1.swap(0, std::sync::atomic::Ordering::Relaxed), ctx.mailbox.2.swap(0, std::sync::atomic::Ordering::Relaxed));
+                    stats.netlog = format!("red {kbps} kbps, {fps} fps, {lost} pérdidas");
                     stats.net = format!("{:.1} Mbps · {fps} fps red{}", kbps as f32 / 1000.0, if lost > 0 { format!(" · {lost} pérdidas") } else { String::new() });
                 }
                 NetEvent::Closed(why) => {
@@ -285,6 +286,9 @@ pub fn run(sdl: sdl2::Sdl, ctx: Ctx) -> Result<()> {
                 )
             };
             let _ = canvas.window_mut().set_title(&title);
+            if status.is_empty() {
+                log::info!("{} · pintados {} · decod {:.1} ms · llegada→pantalla {:.1} ms · audio {:.0} ms", stats.netlog, stats.frames, stats.dec_sum / n, stats.lat_sum / n, audio_ms);
+            }
             stats.frames = 0;
             stats.dropped = 0;
             stats.lat_sum = 0.0;
