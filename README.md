@@ -105,6 +105,8 @@ Pulsa **+** junto a cualquier botón del mando y después la tecla o el botón d
 - **Netflix / YouTube se ven en negro** → la Xbox bloquea las apps de vídeo en el juego remoto (protección anticopia). Velas directamente en el PC.
 - **Tirones por WiFi** → baja la calidad a *Media* o *Baja*, y si sigue, sube *Búfer de reordenado* a 30.
 - **Aviso «vídeo sin aceleración»** → xremoto detecta tu gráfica y te dice qué controlador instalar para que decodifique la gráfica en vez del procesador.
+- **Jugar fuera de casa** (otra red, datos del móvil) → en la Xbox, *Ajustes › General › Configuración de red* debe mostrar **NAT: Abierta** (activa UPnP en el router). Pon la calidad en *Media* o *Baja*.
+- **Algo falla y quieres reportarlo** → el registro de la última partida está en `~/.cache/xremoto/ultimo.log`.
 - **El instalador avisa de que falta libva** → instala el paquete que indica (`libva2` en Ubuntu/Debian, `libva` en Fedora/Arch).
 
 ## 🗑️ Desinstalar

@@ -128,7 +128,19 @@ pub fn negotiate(api: &Api, session: &Session, opt: &Options) -> Result<(Connect
         cc.add_h264(108.into(), Some(109.into()), true, 0x42001f);
     }
     let mut rtc = cfg.build(Instant::now());
-    rtc.add_local_candidate(Candidate::host(local, "udp")?);
+    let mut local_cands = vec![Candidate::host(local, "udp")?];
+    // Dirección pública (para jugar desde otra red). En casa no hace falta, pero no estorba.
+    match crate::stun::public_addr(&sock) {
+        Some(public) if public != local => {
+            log::info!("dirección pública (STUN): {public}");
+            local_cands.push(Candidate::server_reflexive(public, local, "udp")?);
+        }
+        Some(_) => log::info!("sin NAT: la dirección local ya es pública"),
+        None => log::info!("STUN sin respuesta: solo candidatos locales"),
+    }
+    for c in &local_cands {
+        rtc.add_local_candidate(c.clone());
+    }
 
     let mut api_sdp = rtc.sdp_api();
     let audio_mid = api_sdp.add_media(MediaKind::Audio, Direction::SendRecv, None, None, None);
@@ -151,8 +163,8 @@ pub fn negotiate(api: &Api, session: &Session, opt: &Options) -> Result<(Connect
     let answer = SdpAnswer::from_sdp_string(&answer).map_err(|e| anyhow!("SDP de la consola no válido: {e}"))?;
     rtc.sdp_api().accept_answer(pending, answer)?;
 
-    let local_cand = Candidate::host(local, "udp")?.to_sdp_string();
-    let remote = api.ice(session, &[local_cand])?;
+    let local_sdp: Vec<String> = local_cands.iter().map(|c| c.to_sdp_string()).collect();
+    let remote = api.ice(session, &local_sdp)?;
     let mut added = 0;
     for c in remote {
         match Candidate::from_sdp_string(&c.candidate) {

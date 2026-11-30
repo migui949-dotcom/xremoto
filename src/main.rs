@@ -8,6 +8,7 @@ mod input;
 mod net;
 mod panel;
 mod protocol;
+mod stun;
 mod video;
 
 use anyhow::{Result, bail};
@@ -51,7 +52,7 @@ pub fn home_api(auth: &mut auth::Auth) -> Result<api::Api> {
 }
 
 fn main() -> Result<()> {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("xremoto=info")).init();
+    init_log();
     let cli = Cli::parse();
     let gui = matches!(cli.cmd, None | Some(Cmd::Jugar { .. }));
     let r = run(cli);
@@ -67,6 +68,21 @@ fn main() -> Result<()> {
         }
     }
     r
+}
+
+/// Registro: a la terminal si la hay; si se lanza desde el menú, a ~/.cache/xremoto/ultimo.log
+fn init_log() {
+    use std::io::IsTerminal;
+    let mut b = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("xremoto=info"));
+    if !std::io::stderr().is_terminal() {
+        if let Some(dir) = directories::ProjectDirs::from("", "", "xremoto").map(|d| d.cache_dir().to_path_buf()) {
+            let _ = std::fs::create_dir_all(&dir);
+            if let Ok(f) = std::fs::File::create(dir.join("ultimo.log")) {
+                b.target(env_logger::Target::Pipe(Box::new(f)));
+            }
+        }
+    }
+    b.init();
 }
 
 fn run(cli: Cli) -> Result<()> {
