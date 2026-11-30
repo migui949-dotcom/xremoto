@@ -27,7 +27,7 @@
    ./instalar.sh
    ```
    No pide contraseña: se instala solo para tu usuario.
-4. Abre **«xremoto — Ajustes»** desde el menú de aplicaciones y pulsa **Iniciar sesión**.
+4. Abre **xremoto** desde el menú de aplicaciones y pulsa **Iniciar sesión**.
 
 ¿Prefieres la terminal? Todo de una vez:
 
@@ -50,18 +50,19 @@ tar -xzf xremoto-linux-x86_64.tar.gz && ./xremoto/instalar.sh
 
 ### 2. Inicia sesión
 
-En **xremoto — Ajustes › Cuenta**, pulsa **Iniciar sesión**. Se abre el navegador: introduce el código
+Abre **xremoto**; en la pestaña **Inicio** pulsa **Iniciar sesión**. Se abre el navegador: introduce el código
 que te muestra la app y entra con la cuenta de Microsoft de tu Xbox.
 
-<img src="docs/capturas/login.png" width="560" alt="Pestaña Cuenta sin sesión iniciada">
+<img src="docs/capturas/login.png" width="560" alt="Pestaña Inicio sin sesión iniciada">
 
 Cuando termines verás tus consolas. Elige una (o déjalo en *Automática*) y pulsa **▶ Jugar**.
 
-<img src="docs/capturas/cuenta.png" width="560" alt="Pestaña Cuenta con la consola y el botón Jugar">
+<img src="docs/capturas/cuenta.png" width="560" alt="Pestaña Inicio con la consola y el botón Jugar">
 
 ### 3. ¡A jugar!
 
-A partir de ahora basta con abrir **xremoto** desde el menú. Si la consola está en reposo, se enciende sola.
+A partir de ahora: abre **xremoto** y pulsa **▶ Jugar** (el botón está en todas las pestañas). Si la consola está en reposo, se enciende sola.
+Al salir de la partida vuelves a la ventana de xremoto. ¿Prisa? Clic derecho en el icono del menú → **Jugar directamente**.
 
 | Tecla | Acción |
 |---|---|
@@ -75,6 +76,8 @@ Funcionan los mandos (hasta 4, con vibración) y también **teclado y ratón**: 
 ---
 
 ## ⚙️ Ajustes
+
+Todo se configura en la misma ventana de xremoto, en sus pestañas. Los cambios se guardan con **Guardar** y se aplican al pulsar **Jugar**.
 
 ### Teclas a tu gusto
 

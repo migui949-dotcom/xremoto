@@ -171,7 +171,17 @@ impl Api {
                     self.connect(s, &lpt()?)?;
                     connected = true;
                 }
-                "Failed" => bail!("la sesión falló: {}", st["errorDetails"]),
+                "Failed" => {
+                    let code = st["errorDetails"]["code"].as_str().unwrap_or("");
+                    if code == "WNSError" {
+                        bail!(
+                            "La Xbox no responde a Xbox Live (WNSError).\n\n\
+                             Suele pasar si se está actualizando, si acaba de entrar en reposo o si perdió la conexión.\n\
+                             Enciéndela con el mando, espera un minuto y vuelve a intentarlo."
+                        );
+                    }
+                    bail!("La consola rechazó la sesión: {}", st["errorDetails"]);
+                }
                 _ => {}
             }
             if Instant::now() > deadline {

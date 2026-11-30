@@ -31,10 +31,16 @@ enum Cmd {
     },
     /// Lista tus consolas
     Consolas,
-    /// Abre el panel de ajustes (teclas, ratón, vídeo, audio)
+    /// Abre la app (inicio y ajustes). Es lo que hace `xremoto` sin argumentos.
+    #[command(alias = "inicio")]
     Ajustes,
-    /// Conecta a una consola (por defecto la de la config o la primera encendida)
-    Jugar { consola: Option<String> },
+    /// Conecta directamente a una consola (por defecto la de la config o la primera encendida)
+    Jugar {
+        consola: Option<String>,
+        /// Al terminar, vuelve a abrir la ventana de inicio (lo usa el botón Jugar)
+        #[arg(long, hide = true)]
+        volver: bool,
+    },
 }
 
 pub fn http() -> reqwest::blocking::Client {
@@ -52,9 +58,10 @@ pub fn home_api(auth: &mut auth::Auth) -> Result<api::Api> {
 }
 
 fn main() -> Result<()> {
-    init_log();
     let cli = Cli::parse();
-    let gui = matches!(cli.cmd, None | Some(Cmd::Jugar { .. }));
+    let gui = matches!(cli.cmd, Some(Cmd::Jugar { .. }));
+    let volver = matches!(cli.cmd, Some(Cmd::Jugar { volver: true, .. }));
+    init_log(if gui { "ultimo.log" } else { "inicio.log" });
     let r = run(cli);
     if let Err(e) = &r {
         // Lanzado desde el menú no hay terminal: enseña el error en una ventana.
@@ -67,17 +74,23 @@ fn main() -> Result<()> {
             );
         }
     }
+    // Lanzado con el botón «Jugar»: al salir de la partida se vuelve a la ventana de inicio.
+    if volver {
+        if let Ok(exe) = std::env::current_exe() {
+            let _ = std::process::Command::new(exe).spawn();
+        }
+    }
     r
 }
 
 /// Registro: a la terminal si la hay; si se lanza desde el menú, a ~/.cache/xremoto/ultimo.log
-fn init_log() {
+fn init_log(file: &str) {
     use std::io::IsTerminal;
     let mut b = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("xremoto=info"));
     if !std::io::stderr().is_terminal() {
         if let Some(dir) = directories::ProjectDirs::from("", "", "xremoto").map(|d| d.cache_dir().to_path_buf()) {
             let _ = std::fs::create_dir_all(&dir);
-            if let Ok(f) = std::fs::File::create(dir.join("ultimo.log")) {
+            if let Ok(f) = std::fs::File::create(dir.join(file)) {
                 b.target(env_logger::Target::Pipe(Box::new(f)));
             }
         }
@@ -89,7 +102,7 @@ fn run(cli: Cli) -> Result<()> {
     let cfg = config::Config::load()?;
     let mut auth = auth::Auth::new(http());
 
-    match cli.cmd.unwrap_or(Cmd::Jugar { consola: None }) {
+    match cli.cmd.unwrap_or(Cmd::Ajustes) {
         Cmd::Login { greenlight } => {
             if greenlight {
                 auth.import_greenlight()?;
@@ -108,10 +121,9 @@ fn run(cli: Cli) -> Result<()> {
                 println!("{:<20} {:<12} {:<14} {}", c.name, c.power_state, c.console_type, c.server_id);
             }
         }
-        Cmd::Jugar { consola } => {
+        Cmd::Jugar { consola, .. } => {
             if !auth.has_login() {
-                eprintln!("No hay sesión iniciada: abriendo el panel para iniciarla.");
-                return panel::run();
+                bail!("No has iniciado sesión. Abre xremoto y pulsa «Iniciar sesión».");
             }
             play(&mut auth, cfg, consola)?
         }

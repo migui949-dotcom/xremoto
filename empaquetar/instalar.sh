@@ -23,30 +23,20 @@ Type=Application
 Name=xremoto
 GenericName=Juego remoto de Xbox
 Comment=Juega a tu Xbox desde este PC con el mínimo retardo
-Exec=$APP/xremoto jugar
+Exec=$APP/xremoto
 Icon=xremoto
 Terminal=false
 Categories=Game;
-Keywords=xbox;remote;stream;xremoto;
+Keywords=xbox;remote;stream;xremoto;ajustes;
 StartupWMClass=xremoto
-Actions=ajustes;
+Actions=jugar;
 
-[Desktop Action ajustes]
-Name=Ajustes (cuenta, teclas, calidad)
-Exec=$APP/xremoto ajustes
+[Desktop Action jugar]
+Name=Jugar directamente
+Exec=$APP/xremoto jugar
 DESK
-
-cat > "$DATA/applications/xremoto-ajustes.desktop" <<DESK
-[Desktop Entry]
-Type=Application
-Name=xremoto — Ajustes
-Comment=Cuenta, consola, teclas, ratón, calidad y audio de xremoto
-Exec=$APP/xremoto ajustes
-Icon=xremoto
-Terminal=false
-Categories=Game;
-StartupWMClass=xremoto-ajustes
-DESK
+# (versiones anteriores tenían una entrada aparte para los ajustes)
+rm -f "$DATA/applications/xremoto-ajustes.desktop"
 
 update-desktop-database "$DATA/applications" >/dev/null 2>&1 || true
 gtk-update-icon-cache -q "$DATA/icons/hicolor" >/dev/null 2>&1 || true
@@ -61,5 +51,5 @@ if ! (ldconfig -p 2>/dev/null | grep -q 'libva.so.2'); then
     echo "      Arch:                sudo pacman -S libva"
 fi
 echo
-echo "  Abre «xremoto — Ajustes» desde el menú de aplicaciones para iniciar sesión."
+echo "  Abre «xremoto» desde el menú de aplicaciones e inicia sesión."
 echo

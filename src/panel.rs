@@ -340,16 +340,23 @@ impl Panel {
         });
 
         ui.add_space(24.0);
-        if logged
-            && ui.add(egui::Button::new(RichText::new("▶  Jugar").size(20.0).strong()).fill(Color32::from_rgb(16, 124, 16)).min_size([200.0, 48.0].into())).clicked()
-        {
+        if logged {
+            self.play_button(ui, 20.0, [200.0, 48.0]);
+        }
+    }
+
+    fn play_button(&mut self, ui: &mut egui::Ui, size: f32, min: [f32; 2]) {
+        let b = egui::Button::new(RichText::new("▶  Jugar").size(size).strong().color(Color32::WHITE))
+            .fill(Color32::from_rgb(16, 124, 16))
+            .min_size(min.into());
+        if ui.add(b).clicked() {
             if self.dirty {
                 self.save();
             }
             if let Ok(exe) = std::env::current_exe() {
-                let _ = std::process::Command::new(exe).arg("jugar").spawn();
+                let _ = std::process::Command::new(exe).args(["jugar", "--volver"]).spawn();
             }
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
     }
 
@@ -525,7 +532,7 @@ impl Panel {
         match r {
             Ok(()) => {
                 self.dirty = false;
-                self.msg = Some(("Guardado. Se aplica la próxima vez que abras xremoto.".into(), true));
+                self.msg = Some(("Guardado. Se aplica la próxima vez que pulses Jugar.".into(), true));
             }
             Err(e) => self.msg = Some((format!("No se pudo guardar: {e}"), false)),
         }
@@ -542,9 +549,9 @@ impl eframe::App for Panel {
                 }
             }
             ui.horizontal(|ui| {
-                ui.heading("xremoto");
+                ui.heading(RichText::new("xremoto").strong());
                 ui.add_space(20.0);
-                ui.selectable_value(&mut self.tab, Tab::Cuenta, "Cuenta");
+                ui.selectable_value(&mut self.tab, Tab::Cuenta, "Inicio");
                 ui.selectable_value(&mut self.tab, Tab::Controles, "Controles");
                 ui.selectable_value(&mut self.tab, Tab::Raton, "Ratón y mando");
                 ui.selectable_value(&mut self.tab, Tab::Video, "Vídeo y audio");
@@ -573,6 +580,11 @@ impl eframe::App for Panel {
                     } else if self.dirty {
                         ui.label(RichText::new("Hay cambios sin guardar").weak());
                     }
+                    if self.acct.lock().unwrap().logged && self.tab != Tab::Cuenta {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            self.play_button(ui, 15.0, [110.0, 30.0]);
+                        });
+                    }
                 });
                 ui.separator();
             });
@@ -583,13 +595,13 @@ impl eframe::App for Panel {
 pub fn run() -> Result<()> {
     let opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("xremoto — Ajustes")
-            .with_app_id("xremoto-ajustes")
+            .with_title("xremoto")
+            .with_app_id("xremoto")
             .with_inner_size([760.0, 780.0])
             .with_min_inner_size([560.0, 480.0]),
         ..Default::default()
     };
-    eframe::run_native("xremoto — Ajustes", opts, Box::new(|cc| {
+    eframe::run_native("xremoto", opts, Box::new(|cc| {
         load_symbol_font(&cc.egui_ctx);
         cc.egui_ctx.set_zoom_factor(1.1);
         Ok(Box::new(Panel::new()?))

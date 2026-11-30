@@ -4,9 +4,10 @@ XREMOTO — juega a tu Xbox desde cualquier PC con Linux
 INSTALAR
   1. Abre una terminal en esta carpeta (clic derecho > «Abrir en terminal»).
   2. Escribe:   ./instalar.sh
-  3. Busca «xremoto — Ajustes» en el menú de aplicaciones e inicia sesión
+  3. Abre «xremoto» desde el menú de aplicaciones e inicia sesión
      con la cuenta de Microsoft de tu Xbox.
-  4. Pulsa «Jugar» (o abre «xremoto» desde el menú).
+  4. Pulsa «Jugar». Al salir de la partida vuelves a la ventana de inicio.
+     (Para entrar directo a jugar: clic derecho en xremoto > «Jugar directamente».)
 
 EN LA XBOX (una sola vez)
   Ajustes > Dispositivos y conexiones > Funciones remotas > «Habilitar funciones remotas».
