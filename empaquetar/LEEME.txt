@@ -1,0 +1,20 @@
+XBOX MIRROR — juega a tu Xbox desde cualquier PC con Linux
+===========================================================
+
+INSTALAR
+  1. Abre una terminal en esta carpeta (clic derecho > «Abrir en terminal»).
+  2. Escribe:   ./instalar.sh
+  3. Busca «Xbox Mirror — Ajustes» en el menú de aplicaciones e inicia sesión
+     con la cuenta de Microsoft de tu Xbox.
+  4. Pulsa «Jugar» (o abre «Xbox Mirror» desde el menú).
+
+EN LA XBOX (una sola vez)
+  Ajustes > Dispositivos y conexiones > Funciones remotas > «Habilitar funciones remotas».
+  Ajustes > General > Modo de energía > «Suspensión» (para poder encenderla a distancia).
+
+TECLAS
+  F11 pantalla completa · F12 soltar/capturar el ratón
+  F9 / F10 bajar / subir sensibilidad del ratón · Ctrl+Mayús+Q salir
+
+DESINSTALAR
+  ~/.local/opt/xbox-mirror/desinstalar.sh

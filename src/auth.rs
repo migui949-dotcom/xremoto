@@ -35,6 +35,15 @@ pub struct Auth {
     pub tokens: Tokens,
 }
 
+#[derive(Clone)]
+pub struct DeviceCode {
+    pub user_code: String,
+    pub uri: String,
+    device_code: String,
+    interval: u64,
+    expires: u64,
+}
+
 /// Resultado del login de streaming.
 pub struct StreamToken {
     pub gs_token: String,
@@ -83,8 +92,8 @@ impl Auth {
         self.save()
     }
 
-    /// Login interactivo con código de dispositivo.
-    pub fn login_device_code(&mut self) -> Result<()> {
+    /// Pide un código de dispositivo (paso 1 del login).
+    pub fn device_code_start(&self) -> Result<DeviceCode> {
         let r: Value = self
             .http
             .post("https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode")
@@ -92,39 +101,57 @@ impl Auth {
             .send()?
             .error_for_status()?
             .json()?;
-        let device_code = r["device_code"].as_str().context("sin device_code")?.to_string();
-        let interval = r["interval"].as_u64().unwrap_or(5);
-        let expires = now() + r["expires_in"].as_u64().unwrap_or(900);
-        println!("\n  Abre {}  e introduce el código:  {}\n",
-            r["verification_uri"].as_str().unwrap_or("https://microsoft.com/link"),
-            r["user_code"].as_str().unwrap_or("?"));
-        println!("  Esperando a que inicies sesión...");
+        Ok(DeviceCode {
+            user_code: r["user_code"].as_str().context("sin user_code")?.to_string(),
+            uri: r["verification_uri"].as_str().unwrap_or("https://microsoft.com/link").to_string(),
+            device_code: r["device_code"].as_str().context("sin device_code")?.to_string(),
+            interval: r["interval"].as_u64().unwrap_or(5),
+            expires: now() + r["expires_in"].as_u64().unwrap_or(900),
+        })
+    }
 
+    /// Espera (bloqueando) a que el usuario introduzca el código (paso 2 del login).
+    pub fn device_code_wait(&mut self, dc: &DeviceCode) -> Result<()> {
         loop {
-            std::thread::sleep(Duration::from_secs(interval));
-            if now() > expires {
-                bail!("el código ha caducado; vuelve a ejecutar `xremoto login`");
+            std::thread::sleep(Duration::from_secs(dc.interval));
+            if now() > dc.expires {
+                bail!("el código ha caducado; vuelve a intentarlo");
             }
-            let resp = self
+            let v: Value = self
                 .http
                 .post("https://login.microsoftonline.com/consumers/oauth2/v2.0/token")
                 .form(&[
                     ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
                     ("client_id", CLIENT_ID),
-                    ("device_code", &device_code),
+                    ("device_code", dc.device_code.as_str()),
                 ])
-                .send()?;
-            let v: Value = resp.json()?;
+                .send()?
+                .json()?;
             if v.get("access_token").is_some() {
-                self.set_from_oauth(&v)?;
-                println!("  Sesión iniciada.");
-                return Ok(());
+                return self.set_from_oauth(&v);
             }
             match v["error"].as_str() {
                 Some("authorization_pending") | Some("slow_down") => continue,
                 other => bail!("error de login: {:?} {}", other, v["error_description"]),
             }
         }
+    }
+
+    /// Login interactivo en terminal.
+    pub fn login_device_code(&mut self) -> Result<()> {
+        let dc = self.device_code_start()?;
+        println!("\n  Abre {}  e introduce el código:  {}\n", dc.uri, dc.user_code);
+        println!("  Esperando a que inicies sesión...");
+        self.device_code_wait(&dc)?;
+        println!("  Sesión iniciada.");
+        Ok(())
+    }
+
+    /// Cierra la sesión (borra los tokens guardados).
+    pub fn logout(&mut self) -> Result<()> {
+        self.tokens = Tokens::default();
+        let _ = std::fs::remove_file(&self.path);
+        Ok(())
     }
 
     /// Importa la sesión guardada por Greenlight (mismo client_id).

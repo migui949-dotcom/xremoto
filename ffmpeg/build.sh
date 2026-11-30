@@ -4,9 +4,9 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-SRC="$HERE/src"
-OUT="$HERE/out"
-TOOLS="$HERE/tools"
+SRC="${FFMPEG_SRC:-$HERE/src}"
+OUT="${FFMPEG_OUT:-$HERE/out}"
+TOOLS="${FFMPEG_TOOLS:-$HERE/tools}"
 JOBS="$(nproc)"
 
 FFMPEG_VER=8.0.1

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1ea81e"/>
+      <stop offset="1" stop-color="#0b6a0b"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bg)"/>
+  <!-- mando -->
+  <path d="M74 86h108c22 0 36 14 42 40l10 44c4 18-6 30-20 30-10 0-17-6-24-16l-10-14H76l-10 14c-7 10-14 16-24 16-14 0-24-12-20-30l10-44c6-26 20-40 42-40z" fill="#fff"/>
+  <!-- cruceta -->
+  <rect x="62" y="122" width="40" height="12" rx="3" fill="#0b6a0b"/>
+  <rect x="76" y="108" width="12" height="40" rx="3" fill="#0b6a0b"/>
+  <!-- botones -->
+  <circle cx="178" cy="114" r="8" fill="#0b6a0b"/>
+  <circle cx="196" cy="130" r="8" fill="#0b6a0b"/>
+  <circle cx="160" cy="130" r="8" fill="#0b6a0b"/>
+  <circle cx="178" cy="146" r="8" fill="#0b6a0b"/>
+  <!-- ondas de transmisión -->
+  <path d="M100 62a40 40 0 0 1 56 0" stroke="#fff" stroke-width="10" fill="none" stroke-linecap="round"/>
+  <path d="M84 44a64 64 0 0 1 88 0" stroke="#fff" stroke-width="10" fill="none" stroke-linecap="round" opacity=".6"/>
+</svg>

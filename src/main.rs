@@ -43,7 +43,7 @@ pub fn http() -> reqwest::blocking::Client {
         .expect("cliente http")
 }
 
-fn home_api(auth: &mut auth::Auth) -> Result<api::Api> {
+pub fn home_api(auth: &mut auth::Auth) -> Result<api::Api> {
     let st = auth.stream_token("xhome")?;
     log::info!("región xHome: {}", st.base_uri);
     Ok(api::Api::new(http(), &st.base_uri, &st.gs_token, api::Kind::Home))
@@ -52,6 +52,23 @@ fn home_api(auth: &mut auth::Auth) -> Result<api::Api> {
 fn main() -> Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("xremoto=info")).init();
     let cli = Cli::parse();
+    let gui = matches!(cli.cmd, None | Some(Cmd::Jugar { .. }));
+    let r = run(cli);
+    if let Err(e) = &r {
+        // Lanzado desde el menú no hay terminal: enseña el error en una ventana.
+        if gui {
+            let _ = sdl2::messagebox::show_simple_message_box(
+                sdl2::messagebox::MessageBoxFlag::ERROR,
+                "Xbox Mirror",
+                &format!("{e:#}"),
+                None,
+            );
+        }
+    }
+    r
+}
+
+fn run(cli: Cli) -> Result<()> {
     let cfg = config::Config::load()?;
     let mut auth = auth::Auth::new(http());
 
@@ -74,7 +91,13 @@ fn main() -> Result<()> {
                 println!("{:<20} {:<12} {:<14} {}", c.name, c.power_state, c.console_type, c.server_id);
             }
         }
-        Cmd::Jugar { consola } => play(&mut auth, cfg, consola)?,
+        Cmd::Jugar { consola } => {
+            if !auth.has_login() {
+                eprintln!("No hay sesión iniciada: abriendo el panel para iniciarla.");
+                return panel::run();
+            }
+            play(&mut auth, cfg, consola)?
+        }
         Cmd::Ajustes => panel::run()?,
     }
     Ok(())

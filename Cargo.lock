@@ -3599,6 +3599,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7c6f83100927a1ac6c5b7be4b3c570570bde498ab9c1ac7bd389498d422967dd"
 dependencies = [
  "cfg-if",
+ "cmake",
  "libc",
  "version-compare",
 ]

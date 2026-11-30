@@ -96,14 +96,81 @@ fn sdl_name(k: egui::Key) -> Option<String> {
     )
 }
 
+/// Estado de la cuenta compartido con los hilos de login / consultas.
+#[derive(Default)]
+struct Acct {
+    logged: bool,
+    code: Option<(String, String)>,
+    busy: Option<String>,
+    error: Option<String>,
+    consoles: Vec<(String, String)>, // (nombre, estado)
+}
+
+type Shared = std::sync::Arc<std::sync::Mutex<Acct>>;
+
+fn spawn_consoles(acct: Shared, ctx: egui::Context) {
+    acct.lock().unwrap().busy = Some("Buscando tus consolas…".into());
+    std::thread::spawn(move || {
+        let mut auth = crate::auth::Auth::new(crate::http());
+        let r = crate::home_api(&mut auth).and_then(|api| api.consoles());
+        let mut a = acct.lock().unwrap();
+        a.busy = None;
+        match r {
+            Ok(list) => {
+                a.consoles = list.into_iter().map(|c| (c.name, c.power_state)).collect();
+                a.error = None;
+            }
+            Err(e) => a.error = Some(format!("No se pudieron leer las consolas: {e}")),
+        }
+        ctx.request_repaint();
+    });
+}
+
+fn spawn_login(acct: Shared, ctx: egui::Context) {
+    {
+        let mut a = acct.lock().unwrap();
+        a.busy = Some("Pidiendo código a Microsoft…".into());
+        a.error = None;
+    }
+    std::thread::spawn(move || {
+        let mut auth = crate::auth::Auth::new(crate::http());
+        let r = auth.device_code_start().and_then(|dc| {
+            {
+                let mut a = acct.lock().unwrap();
+                a.code = Some((dc.user_code.clone(), dc.uri.clone()));
+                a.busy = Some("Esperando a que inicies sesión en el navegador…".into());
+            }
+            ctx.request_repaint();
+            let _ = std::process::Command::new("xdg-open").arg(&dc.uri).spawn();
+            auth.device_code_wait(&dc)
+        });
+        {
+            let mut a = acct.lock().unwrap();
+            a.code = None;
+            a.busy = None;
+            match r {
+                Ok(()) => a.logged = true,
+                Err(e) => a.error = Some(format!("No se pudo iniciar sesión: {e}")),
+            }
+        }
+        ctx.request_repaint();
+        if acct.lock().unwrap().logged {
+            spawn_consoles(acct, ctx);
+        }
+    });
+}
+
 #[derive(PartialEq, Clone, Copy)]
 enum Tab {
+    Cuenta,
     Controles,
     Raton,
     Video,
 }
 
 struct Panel {
+    acct: Shared,
+    started: bool,
     cfg: Config,
     tab: Tab,
     capturing: Option<String>,
@@ -114,7 +181,16 @@ struct Panel {
 
 impl Panel {
     fn new() -> Result<Self> {
-        Ok(Panel { cfg: Config::load()?, tab: Tab::Controles, capturing: None, capture_mods: Default::default(), dirty: false, msg: None })
+        let logged = crate::auth::Auth::new(crate::http()).has_login();
+        let acct: Shared = Default::default();
+        acct.lock().unwrap().logged = logged;
+        let tab = match std::env::var("XREMOTO_PANEL_TAB").as_deref() {
+            Ok("controles") => Tab::Controles,
+            Ok("raton") => Tab::Raton,
+            Ok("video") => Tab::Video,
+            _ => Tab::Cuenta,
+        };
+        Ok(Panel { acct, started: false, cfg: Config::load()?, tab, capturing: None, capture_mods: Default::default(), dirty: false, msg: None })
     }
 
     fn keys_for(&self, target: &str) -> Vec<String> {
@@ -187,6 +263,93 @@ impl Panel {
         });
         if let Some(k) = got {
             self.bind(k, target);
+        }
+    }
+
+    fn cuenta(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        let acct = self.acct.clone();
+        let a = acct.lock().unwrap();
+        ui.heading("Cuenta de Microsoft");
+        ui.add_space(4.0);
+        if a.logged {
+            ui.label(RichText::new("✓ Sesión iniciada").color(Color32::from_rgb(80, 200, 80)).size(16.0));
+        } else if let Some((code, uri)) = &a.code {
+            ui.label("Abre esta página (se ha abierto sola en tu navegador) e introduce el código:");
+            ui.add_space(6.0);
+            ui.hyperlink(uri);
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(code).monospace().size(30.0).strong());
+                if ui.button("Copiar").clicked() {
+                    ctx.copy_text(code.clone());
+                }
+            });
+        } else {
+            ui.label("Inicia sesión con la cuenta de Microsoft de tu Xbox.");
+            ui.add_space(6.0);
+            if a.busy.is_none() && ui.add(egui::Button::new(RichText::new("Iniciar sesión").strong()).min_size([160.0, 34.0].into())).clicked() {
+                drop(a);
+                spawn_login(acct.clone(), ctx.clone());
+                return;
+            }
+        }
+        if let Some(b) = &a.busy {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(b);
+            });
+        }
+        if let Some(e) = &a.error {
+            ui.colored_label(Color32::from_rgb(230, 120, 80), e);
+        }
+        if !a.logged {
+            return;
+        }
+
+        ui.add_space(16.0);
+        ui.heading("Consola");
+        ui.label(RichText::new("En la Xbox: Ajustes › Dispositivos y conexiones › Funciones remotas › activar. Modo de energía: Suspensión.").weak());
+        ui.add_space(6.0);
+        let mut changed = false;
+        changed |= ui.radio_value(&mut self.cfg.console, String::new(), "Automática (la primera encendida)").changed();
+        for (name, state) in &a.consoles {
+            let st = match state.as_str() {
+                "On" => "encendida",
+                "ConnectedStandby" => "en reposo",
+                "Off" => "apagada",
+                o => o,
+            };
+            changed |= ui.radio_value(&mut self.cfg.console, name.clone(), format!("{name}  ({st})")).changed();
+        }
+        if a.consoles.is_empty() && a.busy.is_none() {
+            ui.label("No se encontró ninguna consola con el juego remoto activado.");
+        }
+        let logged = a.logged;
+        drop(a);
+        self.dirty |= changed;
+        ui.horizontal(|ui| {
+            if ui.button("Actualizar lista").clicked() {
+                spawn_consoles(acct.clone(), ctx.clone());
+            }
+            if ui.button("Cerrar sesión").clicked() {
+                let _ = crate::auth::Auth::new(crate::http()).logout();
+                let mut a = acct.lock().unwrap();
+                *a = Acct::default();
+            }
+        });
+
+        ui.add_space(24.0);
+        if logged
+            && ui.add(egui::Button::new(RichText::new("▶  Jugar").size(20.0).strong()).fill(Color32::from_rgb(16, 124, 16)).min_size([200.0, 48.0].into())).clicked()
+        {
+            if self.dirty {
+                self.save();
+            }
+            if let Ok(exe) = std::env::current_exe() {
+                let _ = std::process::Command::new(exe).arg("jugar").spawn();
+            }
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
     }
 
@@ -372,15 +535,23 @@ impl Panel {
 impl eframe::App for Panel {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         egui::CentralPanel::default().show_inside(ui, |ui| {
+            if !self.started {
+                self.started = true;
+                if self.acct.lock().unwrap().logged {
+                    spawn_consoles(self.acct.clone(), ui.ctx().clone());
+                }
+            }
             ui.horizontal(|ui| {
                 ui.heading("Xbox Mirror");
                 ui.add_space(20.0);
+                ui.selectable_value(&mut self.tab, Tab::Cuenta, "Cuenta");
                 ui.selectable_value(&mut self.tab, Tab::Controles, "Controles");
                 ui.selectable_value(&mut self.tab, Tab::Raton, "Ratón y mando");
                 ui.selectable_value(&mut self.tab, Tab::Video, "Vídeo y audio");
             });
             ui.separator();
             match self.tab {
+                Tab::Cuenta => self.cuenta(ui),
                 Tab::Controles => self.controles(ui),
                 Tab::Raton => self.raton(ui),
                 Tab::Video => self.video(ui),

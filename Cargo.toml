@@ -19,3 +19,7 @@ serde_json = "1.0.154"
 str0m = { version = "0.26", default-features = false, features = ["rust-crypto"] }
 toml = "1.2.3"
 uuid = { version = "1.29.3", features = ["v4"] }
+
+[features]
+# Binario portable: SDL2 compilado y enlazado dentro (ver empaquetar/)
+portable = ["sdl2/bundled", "sdl2/static-link"]

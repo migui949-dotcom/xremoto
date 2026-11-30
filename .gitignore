@@ -1,4 +1,7 @@
 target/
+target-portable/
+dist/
 ffmpeg/src/
 ffmpeg/out/
 ffmpeg/tools/
+ffmpeg/portable/
