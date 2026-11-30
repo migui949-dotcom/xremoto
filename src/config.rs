@@ -125,9 +125,9 @@ impl Default for Input {
             keyboard_mouse: true,
             vibration: true,
             deadzone: 0.10,
-            mouse_sensitivity: 1.0,
-            mouse_curve: 0.75,
-            mouse_anti_deadzone: 0.18,
+            mouse_sensitivity: 2.5,
+            mouse_curve: 0.65,
+            mouse_anti_deadzone: 0.2,
             mouse_decay_ms: 40.0,
             grab_mouse: true,
             keys: keys.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
@@ -138,6 +138,18 @@ impl Default for Input {
 impl Config {
     pub fn path() -> PathBuf {
         config_dir().join("config.toml")
+    }
+
+    /// Guarda solo la sensibilidad del ratón (conserva el resto del archivo tal cual).
+    pub fn save_mouse_sensitivity(v: f32) -> Result<()> {
+        let p = Self::path();
+        let text = std::fs::read_to_string(&p)?;
+        let mut doc: toml::Table = toml::from_str(&text)?;
+        if let Some(toml::Value::Table(input)) = doc.get_mut("input") {
+            input.insert("mouse_sensitivity".into(), toml::Value::Float(((v * 100.0).round() / 100.0) as f64));
+        }
+        std::fs::write(&p, toml::to_string_pretty(&doc)?)?;
+        Ok(())
     }
 
     pub fn load() -> Result<Config> {

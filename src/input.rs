@@ -122,6 +122,12 @@ impl Input {
         }
     }
 
+    /// Multiplica la sensibilidad del ratón y devuelve el nuevo valor.
+    pub fn scale_sensitivity(&mut self, k: f32) -> f32 {
+        self.cfg.mouse_sensitivity = (self.cfg.mouse_sensitivity * k).clamp(0.1, 20.0);
+        self.cfg.mouse_sensitivity
+    }
+
     pub fn free_index(&self) -> u8 {
         (0u8..4).find(|i| !self.pads.values().any(|p| p.index == *i)).unwrap_or(3)
     }

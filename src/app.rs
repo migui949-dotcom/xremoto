@@ -161,6 +161,14 @@ pub fn run(sdl: sdl2::Sdl, ctx: Ctx) -> Result<()> {
                     let g = !input.grabbed;
                     set_grab(&mut input, g, &mut canvas);
                 }
+                Event::KeyDown { keycode: Some(k @ (Keycode::F9 | Keycode::F10)), .. } => {
+                    let v = input.scale_sensitivity(if k == Keycode::F10 { 1.15 } else { 1.0 / 1.15 });
+                    let _ = canvas.window_mut().set_title(&format!("xremoto — sensibilidad del ratón: {v:.2}"));
+                    stats.t = Instant::now(); // deja el aviso visible un segundo
+                    if let Err(e) = crate::config::Config::save_mouse_sensitivity(v) {
+                        log::warn!("no se pudo guardar la sensibilidad: {e}");
+                    }
+                }
                 Event::KeyDown { scancode: Some(sc), repeat: false, .. } => input.press(Bind::Key(sc), true),
                 Event::KeyUp { scancode: Some(sc), .. } => input.press(Bind::Key(sc), false),
                 Event::MouseButtonDown { mouse_btn, .. } => {
