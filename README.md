@@ -69,6 +69,7 @@ Al salir de la partida vuelves a la ventana de xremoto. ¿Prisa? Clic derecho en
 
 | Tecla | Acción |
 |---|---|
+| **F8** | Abrir los ajustes sin salir de la partida (controles y ratón se aplican al guardar) |
 | **F11** | Pantalla completa |
 | **F12** | Soltar / capturar el ratón |
 | **F9 / F10** | Bajar / subir la sensibilidad del ratón (se guarda) |

@@ -9,6 +9,7 @@ mod input;
 mod net;
 mod panel;
 mod protocol;
+mod salida_audio;
 mod stun;
 mod video;
 
@@ -40,7 +41,11 @@ enum Cmd {
     },
     /// Abre la app (inicio y ajustes). Es lo que hace `xremoto` sin argumentos.
     #[command(alias = "inicio")]
-    Ajustes,
+    Ajustes {
+        /// Abierto desde una partida (F8): sin botón Jugar
+        #[arg(long, hide = true)]
+        partida: bool,
+    },
     /// Conecta directamente a una consola (por defecto la de la config o la primera encendida)
     Jugar {
         consola: Option<String>,
@@ -112,7 +117,7 @@ fn run(cli: Cli) -> Result<()> {
     let cfg = config::Config::load()?;
     let mut auth = auth::Auth::new(http());
 
-    match cli.cmd.unwrap_or(Cmd::Ajustes) {
+    match cli.cmd.unwrap_or(Cmd::Ajustes { partida: false }) {
         Cmd::Login { greenlight } => {
             if greenlight {
                 auth.import_greenlight()?;
@@ -153,7 +158,7 @@ fn run(cli: Cli) -> Result<()> {
             }
             play(&mut auth, cfg, consola)?
         }
-        Cmd::Ajustes => panel::run()?,
+        Cmd::Ajustes { partida } => panel::run(partida)?,
     }
     Ok(())
 }
@@ -227,6 +232,7 @@ fn play(auth: &mut auth::Auth, cfg: config::Config, wanted: Option<String>) -> R
     {
         let (api, session, alive) = (api.clone(), session.clone(), alive.clone());
         std::thread::spawn(move || {
+            let mut ultimo = serde_json::Value::Bool(false);
             while alive.load(std::sync::atomic::Ordering::Relaxed) {
                 for _ in 0..30 {
                     std::thread::sleep(std::time::Duration::from_secs(1));
@@ -234,8 +240,14 @@ fn play(auth: &mut auth::Auth, cfg: config::Config, wanted: Option<String>) -> R
                         return;
                     }
                 }
-                if let Err(e) = api.keepalive(&session) {
-                    log::warn!("keepalive: {e}");
+                match api.keepalive(&session) {
+                    // Solo se registra si cambia (p.ej. avisos de cierre por inactividad)
+                    Ok(v) if v != ultimo => {
+                        log::info!("keepalive: {v}");
+                        ultimo = v;
+                    }
+                    Ok(_) => {}
+                    Err(e) => log::warn!("keepalive: {e}"),
                 }
             }
         });

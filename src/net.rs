@@ -41,6 +41,8 @@ pub enum NetEvent {
     Rumble(protocol::Rumble),
     Stats { kbps: u32, fps: u32, lost: u32 },
     Closed(String),
+    /// La consola avisa de inactividad: cerrará en N segundos si no recibe input.
+    IdleWarning(u64),
 }
 
 /// Despierta el hilo de red (que duerme en recv_from) para que procese órdenes ya.
@@ -312,9 +314,13 @@ pub fn run(
                         let label = ch.ids.iter().find(|(_, v)| **v == d.id).map(|(k, _)| k.clone()).unwrap_or_default();
                         match label.as_str() {
                             "message" => {
-                                if let Some(quit) = on_message(&mut c.rtc, &mut ch, &mut encoder, &d.data, &opt) {
-                                    events(NetEvent::Closed(quit));
-                                    return Ok(());
+                                match on_message(&mut c.rtc, &mut ch, &mut encoder, &d.data, &opt) {
+                                    Some(NetEvent::Closed(quit)) => {
+                                        events(NetEvent::Closed(quit));
+                                        return Ok(());
+                                    }
+                                    Some(ev) => events(ev),
+                                    None => {}
                                 }
                             }
                             "input" => match protocol::parse_input(&d.data) {
@@ -398,8 +404,9 @@ pub fn run(
     }
 }
 
-/// Procesa un mensaje del canal "message". Devuelve Some(motivo) si la consola cierra.
-fn on_message(rtc: &mut Rtc, ch: &mut Channels, enc: &mut protocol::InputEncoder, data: &[u8], opt: &Options) -> Option<String> {
+/// Procesa un mensaje del canal "message". Devuelve un evento para la interfaz si hace falta
+/// (Closed si la consola cierra de verdad).
+fn on_message(rtc: &mut Rtc, ch: &mut Channels, enc: &mut protocol::InputEncoder, data: &[u8], opt: &Options) -> Option<NetEvent> {
     let v: Value = serde_json::from_slice(data).ok()?;
     match v["type"].as_str() {
         Some("HandshakeAck") => {
@@ -419,7 +426,17 @@ fn on_message(rtc: &mut Rtc, ch: &mut Channels, enc: &mut protocol::InputEncoder
             match target {
                 "/streaming/sessionLifetimeManagement/serverInitiatedDisconnect" => {
                     ch.send(rtc, "message", false, protocol::transaction_complete(id, Value::String(String::new())).into_bytes());
-                    return Some("la consola cerró la sesión".into());
+                    let c: Value = serde_json::from_str(v["content"].as_str().unwrap_or("{}")).unwrap_or_default();
+                    // Con «WarningForBeingIdle» la consola solo avisa: echa a los secondsUntilKick
+                    // si no le llega input. No es un cierre.
+                    if c["reason"] == "WarningForBeingIdle" {
+                        let secs = c["secondsUntilKick"].as_u64().unwrap_or(120);
+                        log::warn!("la consola avisa de inactividad: cierra en {secs} s si no recibe input");
+                        return Some(NetEvent::IdleWarning(secs));
+                    }
+                    log::warn!("desconexión pedida por la consola: {v}");
+                    let motivo = c["reason"].as_str().map(|r| format!(" ({r})")).unwrap_or_default();
+                    return Some(NetEvent::Closed(format!("la consola cerró la sesión{motivo}")));
                 }
                 "/streaming/systemUi/messages/ShowMessageDialog" => {
                     let c: Value = serde_json::from_str(v["content"].as_str().unwrap_or("{}")).unwrap_or_default();

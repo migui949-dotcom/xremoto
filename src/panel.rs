@@ -209,6 +209,8 @@ enum Tab {
 }
 
 struct Panel {
+    /// Abierto con F8 durante una partida: sin botón Jugar; la partida aplica lo guardado.
+    partida: bool,
     acct: Shared,
     upd: SharedUpd,
     started: bool,
@@ -221,7 +223,7 @@ struct Panel {
 }
 
 impl Panel {
-    fn new() -> Result<Self> {
+    fn new(partida: bool) -> Result<Self> {
         let logged = crate::auth::Auth::new(crate::http()).has_login();
         let acct: Shared = Default::default();
         acct.lock().unwrap().logged = logged;
@@ -229,9 +231,10 @@ impl Panel {
             Ok("controles") => Tab::Controles,
             Ok("raton") => Tab::Raton,
             Ok("video") => Tab::Video,
+            _ if partida => Tab::Raton,
             _ => Tab::Cuenta,
         };
-        Ok(Panel { acct, upd: Default::default(), started: false, cfg: Config::load()?, tab, capturing: None, capture_mods: Default::default(), dirty: false, msg: None })
+        Ok(Panel { partida, acct, upd: Default::default(), started: false, cfg: Config::load()?, tab, capturing: None, capture_mods: Default::default(), dirty: false, msg: None })
     }
 
     fn keys_for(&self, target: &str) -> Vec<String> {
@@ -390,6 +393,9 @@ impl Panel {
         let b = egui::Button::new(RichText::new("▶  Jugar").size(size).strong().color(Color32::WHITE))
             .fill(Color32::from_rgb(16, 124, 16))
             .min_size(min.into());
+        if self.partida {
+            return;
+        }
         if ui.add(b).clicked() {
             if self.dirty {
                 self.save();
@@ -403,7 +409,7 @@ impl Panel {
 
     fn controles(&mut self, ui: &mut egui::Ui) {
         ui.label("Pulsa + y después la tecla o el botón del ratón que quieras. Una tecla solo puede tener una función.");
-        ui.label(RichText::new("El ratón siempre mueve el stick derecho; F9/F10 cambian la sensibilidad durante la partida.").weak());
+        ui.label(RichText::new("El ratón siempre mueve el stick derecho; F9/F10 cambian la sensibilidad durante la partida y F8 abre estos ajustes.").weak());
         ui.add_space(6.0);
         let mut capture_rect = None;
         let mut group = "";
@@ -452,7 +458,17 @@ impl Panel {
     fn raton(&mut self, ui: &mut egui::Ui) {
         let i: &mut Input = &mut self.cfg.input;
         let mut ch = false;
-        ui.heading("Ratón");
+        ui.heading("Ratón y teclado nativos (experimental)");
+        ch |= ui.checkbox(&mut i.native_mkb, "Enviar ratón y teclado reales en vez de simular un mando").changed();
+        ui.label(RichText::new("Movimiento 1:1 como en PC, sin la aceleración del stick. Solo funciona en juegos que admiten ratón y teclado en Xbox (Fortnite, CoD, Halo Infinite, Gears, Sea of Thieves, Minecraft…); en los demás no harán nada. Las teclas van tal cual al juego (las asignaciones de «Controles» no se usan) y la sensibilidad se ajusta dentro del juego.").weak());
+        if i.native_mkb {
+            ui.horizontal(|ui| {
+                ui.label("Escala del movimiento");
+                ch |= ui.add(egui::Slider::new(&mut i.native_mouse_scale, 0.25..=4.0).logarithmic(true)).changed();
+            });
+        }
+        ui.add_space(14.0);
+        ui.heading(if i.native_mkb { "Ratón como stick (desactivado por el modo nativo)" } else { "Ratón como stick" });
         egui::Grid::new("raton").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
             ui.label("Sensibilidad");
             ch |= ui.add(egui::Slider::new(&mut i.mouse_sensitivity, 0.1..=20.0).logarithmic(true)).changed();
@@ -463,8 +479,8 @@ impl Panel {
             ui.label("Anti-zona muerta").on_hover_text("Mínimo de stick al mover el ratón, para vencer la zona muerta del juego.");
             ch |= ui.add(egui::Slider::new(&mut i.mouse_anti_deadzone, 0.0..=0.5)).changed();
             ui.end_row();
-            ui.label("Frenado (ms)").on_hover_text("Lo que tarda la cámara en pararse al dejar de mover el ratón.");
-            ch |= ui.add(egui::Slider::new(&mut i.mouse_decay_ms, 5.0..=200.0)).changed();
+            ui.label("Suavizado (ms)").on_hover_text("Ventana para medir la velocidad del ratón. Menos = respuesta más directa y la cámara se para antes; más = movimiento más suave. Con ratones de 125 Hz no bajes de ~12.");
+            ch |= ui.add(egui::Slider::new(&mut i.mouse_window_ms, 4.0..=50.0)).changed();
             ui.end_row();
             ui.label("Teclado y ratón activos");
             ch |= ui.checkbox(&mut i.keyboard_mouse, "").changed();
@@ -618,7 +634,8 @@ impl Panel {
         match r {
             Ok(()) => {
                 self.dirty = false;
-                self.msg = Some(("Guardado. Se aplica la próxima vez que pulses Jugar.".into(), true));
+                let m = if self.partida { "Guardado y aplicado a la partida." } else { "Guardado. Se aplica la próxima vez que pulses Jugar." };
+                self.msg = Some((m.into(), true));
             }
             Err(e) => self.msg = Some((format!("No se pudo guardar: {e}"), false)),
         }
@@ -633,7 +650,7 @@ impl eframe::App for Panel {
                 if self.acct.lock().unwrap().logged {
                     spawn_consoles(self.acct.clone(), ui.ctx().clone());
                 }
-                if self.cfg.buscar_actualizaciones {
+                if self.cfg.buscar_actualizaciones && !self.partida {
                     spawn_buscar(self.upd.clone(), ui.ctx().clone());
                 }
             }
@@ -649,6 +666,13 @@ impl eframe::App for Panel {
                 });
             });
             ui.separator();
+            if self.partida {
+                ui.label(
+                    RichText::new("En partida: al guardar, los controles y el ratón se aplican al momento. Vídeo y audio, en la próxima partida.")
+                        .color(Color32::from_rgb(120, 180, 255)),
+                );
+                ui.add_space(4.0);
+            }
             self.aviso_actualizacion(ui);
             match self.tab {
                 Tab::Cuenta => self.cuenta(ui),
@@ -685,10 +709,10 @@ impl eframe::App for Panel {
     }
 }
 
-pub fn run() -> Result<()> {
+pub fn run(partida: bool) -> Result<()> {
     let opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("xremoto")
+            .with_title(if partida { "xremoto — ajustes" } else { "xremoto" })
             .with_app_id("xremoto")
             .with_inner_size([760.0, 780.0])
             .with_min_inner_size([560.0, 480.0]),
@@ -697,7 +721,7 @@ pub fn run() -> Result<()> {
     eframe::run_native("xremoto", opts, Box::new(|cc| {
         load_symbol_font(&cc.egui_ctx);
         cc.egui_ctx.set_zoom_factor(1.1);
-        Ok(Box::new(Panel::new()?))
+        Ok(Box::new(Panel::new(partida)?))
     }))
         .map_err(|e| anyhow!("{e}"))
 }

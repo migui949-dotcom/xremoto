@@ -71,8 +71,13 @@ pub struct Input {
     pub mouse_curve: f32,
     /// Fracción mínima del stick cuando hay movimiento (vence la zona muerta del juego).
     pub mouse_anti_deadzone: f32,
-    /// Cuánto tarda el stick del ratón en volver al centro (ms) cuando dejas de moverlo.
-    pub mouse_decay_ms: f32,
+    /// Ventana (ms) para medir la velocidad del ratón; al dejar de moverlo, el stick
+    /// vuelve al centro en este tiempo (sin «cola»).
+    pub mouse_window_ms: f32,
+    /// Ratón y teclado nativos (sin stick): solo en juegos que los admiten en Xbox.
+    pub native_mkb: bool,
+    /// Multiplicador del movimiento en modo nativo.
+    pub native_mouse_scale: f32,
     /// Captura el ratón al arrancar (si no, haz clic en la ventana).
     pub grab_mouse: bool,
     /// Tecla -> botón/eje. Nombres de tecla de SDL (p.ej. "W", "Space", "Left Shift", "Mouse1").
@@ -137,7 +142,9 @@ impl Default for Input {
             mouse_sensitivity: 2.5,
             mouse_curve: 0.65,
             mouse_anti_deadzone: 0.2,
-            mouse_decay_ms: 40.0,
+            mouse_window_ms: 12.0,
+            native_mkb: false,
+            native_mouse_scale: 1.0,
             grab_mouse: true,
             keys: keys.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
         }

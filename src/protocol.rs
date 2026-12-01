@@ -69,6 +69,8 @@ pub mod report {
     pub const GAMEPAD: u16 = 2;
     pub const CLIENT_METADATA: u16 = 8;
     pub const SERVER_METADATA: u16 = 16;
+    pub const MOUSE: u16 = 32;
+    pub const KEYBOARD: u16 = 64;
     pub const VIBRATION: u16 = 128;
 }
 
@@ -113,6 +115,24 @@ pub struct FrameMetadata {
     pub rendered_ms: u32,
 }
 
+/// Ratón nativo (solo juegos con soporte de ratón y teclado). Movimiento relativo.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MouseFrame {
+    pub x: i32,
+    pub y: i32,
+    pub wheel_x: i32,
+    pub wheel_y: i32,
+    /// 1 izq., 2 dcho., 4 central, 8 atrás, 16 adelante
+    pub buttons: u8,
+}
+
+/// Tecla nativa: código de tecla virtual de Windows (VK_*).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct KeyFrame {
+    pub vk: u8,
+    pub down: bool,
+}
+
 pub struct InputEncoder {
     seq: u32,
     epoch: Instant,
@@ -149,8 +169,19 @@ impl InputEncoder {
         b
     }
 
+    #[cfg(test)]
     pub fn packet(&mut self, meta: &[FrameMetadata], pads: &[Gamepad]) -> Vec<u8> {
+        self.packet_mkb(meta, pads, &[], &[])
+    }
+
+    pub fn packet_mkb(&mut self, meta: &[FrameMetadata], pads: &[Gamepad], mouse: &[MouseFrame], keys: &[KeyFrame]) -> Vec<u8> {
         let mut rt = 0;
+        if !mouse.is_empty() {
+            rt |= report::MOUSE;
+        }
+        if !keys.is_empty() {
+            rt |= report::KEYBOARD;
+        }
         if !meta.is_empty() {
             rt |= report::METADATA;
         }
@@ -183,6 +214,22 @@ impl InputEncoder {
                 b.extend_from_slice(&trigger(p.rt).to_le_bytes());
                 b.extend_from_slice(&1u32.to_le_bytes()); // PhysicalPhysicality
                 b.extend_from_slice(&1u32.to_be_bytes()); // VirtualPhysicality (big endian en el cliente oficial)
+            }
+        }
+        if !mouse.is_empty() {
+            b.push(mouse.len().min(255) as u8);
+            for m in mouse.iter().take(255) {
+                for v in [m.x, m.y, m.wheel_x, m.wheel_y] {
+                    b.extend_from_slice(&v.to_le_bytes());
+                }
+                b.push(m.buttons);
+                b.push(0); // 0 = relativo
+            }
+        }
+        if !keys.is_empty() {
+            b.push(keys.len().min(255) as u8);
+            for k in keys.iter().take(255) {
+                b.extend_from_slice(&[2, k.down as u8, k.vk]); // 2 = VKey
             }
         }
         b
@@ -242,5 +289,9 @@ mod tests {
         let p = e.packet(&[m, m], &[Gamepad::default()]);
         assert_eq!(p.len(), 14 + 1 + 56 + 1 + 23);
         assert_eq!(u16::from_le_bytes([p[0], p[1]]), report::METADATA | report::GAMEPAD);
+        let p = e.packet_mkb(&[], &[], &[MouseFrame { x: -3, ..Default::default() }; 2], &[KeyFrame { vk: 0x41, down: true }]);
+        assert_eq!(p.len(), 14 + 1 + 36 + 1 + 3);
+        assert_eq!(u16::from_le_bytes([p[0], p[1]]), report::MOUSE | report::KEYBOARD);
+        assert_eq!(&p[15..19], &(-3i32).to_le_bytes());
     }
 }

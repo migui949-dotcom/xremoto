@@ -272,10 +272,9 @@ impl Api {
         Ok(out)
     }
 
-    pub fn keepalive(&self, s: &Session) -> Result<()> {
+    pub fn keepalive(&self, s: &Session) -> Result<Value> {
         let p = format!("{}/keepalive", s.path);
-        Self::ok_json(&p, self.post(&p, json!({}))?)?;
-        Ok(())
+        Self::ok_json(&p, self.post(&p, json!({}))?)
     }
 
     pub fn stop(&self, s: &Session) -> Result<()> {

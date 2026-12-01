@@ -99,6 +99,7 @@ pub fn run(sdl: sdl2::Sdl, ctx: Ctx) -> Result<()> {
         match a.open_playback(None, &spec, |_| crate::audio::Player { ring, volume: vol }) {
             Ok(d) => {
                 d.resume();
+                crate::salida_audio::vigilar();
                 Some(d)
             }
             Err(e) => {
@@ -111,12 +112,21 @@ pub fn run(sdl: sdl2::Sdl, ctx: Ctx) -> Result<()> {
     };
 
     let mut input = Input::new(&cfg.input);
+    if cfg.input.keyboard_mouse && cfg.input.native_mkb {
+        log::info!("ratón y teclado nativos (escala {})", cfg.input.native_mouse_scale);
+    }
     let mut enc = InputEncoder::new(ctx.epoch);
     let mut meta: Vec<FrameMetadata> = Vec::new();
     let mut last_sent: Vec<protocol::Gamepad> = Vec::new();
     let mut last_send = Instant::now();
     let mut stats = Stats { frames: 0, dropped: 0, lat_sum: 0.0, dec_sum: 0.0, t: Instant::now(), net: String::new(), netlog: String::new(), dec_name: ctx.dec_name.clone() };
     let mut status = String::from("Conectando...");
+    // Anti-inactividad: la consola echa si en ~2-3 min no «ve» input (p.ej. jugando solo con
+    // ratón/teclado nativos). Mientras haya actividad local, cada minuto se manda un toque
+    // minúsculo de stick (muy por debajo de cualquier zona muerta).
+    let mut actividad = Instant::now();
+    let mut ultimo_toque = Instant::now();
+    let mut toque_hasta: Option<Instant> = None;
     let mut pump = sdl.event_pump().map_err(|e| anyhow!(e))?;
     let mouse = sdl.mouse();
     let ms = |i: Instant| ctx.epoch.elapsed().saturating_sub(i.elapsed()).as_millis() as u32;
@@ -133,6 +143,13 @@ pub fn run(sdl: sdl2::Sdl, ctx: Ctx) -> Result<()> {
         set_grab(&mut input, true, &mut canvas);
     }
 
+    // Ajustes abiertos con F8 durante la partida; lo que se guarde se aplica en caliente
+    let mtime = || std::fs::metadata(crate::config::Config::path()).and_then(|m| m.modified()).ok();
+    let mut cfg_mtime = mtime();
+    let mut cfg_check = Instant::now();
+    let mut ajustes: Option<std::process::Child> = None;
+    let mut restore_fullscreen = false;
+
     canvas.set_draw_color(sdl2::pixels::Color::BLACK);
     canvas.clear();
     canvas.present();
@@ -145,6 +162,20 @@ pub fn run(sdl: sdl2::Sdl, ctx: Ctx) -> Result<()> {
         evs.extend(pump.poll_iter());
 
         for ev in evs {
+            if matches!(
+                ev,
+                Event::KeyDown { .. }
+                    | Event::KeyUp { .. }
+                    | Event::MouseMotion { .. }
+                    | Event::MouseButtonDown { .. }
+                    | Event::MouseButtonUp { .. }
+                    | Event::MouseWheel { .. }
+                    | Event::ControllerButtonDown { .. }
+                    | Event::ControllerButtonUp { .. }
+                    | Event::ControllerAxisMotion { .. }
+            ) {
+                actividad = Instant::now();
+            }
             match ev {
                 Event::Quit { .. } => {
                     log::info!("ventana cerrada");
@@ -161,6 +192,25 @@ pub fn run(sdl: sdl2::Sdl, ctx: Ctx) -> Result<()> {
                     let fs = w.fullscreen_state() != sdl2::video::FullscreenType::Off;
                     let _ = w.set_fullscreen(if fs { sdl2::video::FullscreenType::Off } else { sdl2::video::FullscreenType::Desktop });
                 }
+                Event::KeyDown { keycode: Some(Keycode::F8), repeat: false, .. } => {
+                    if ajustes.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None))) {
+                        continue; // ya están abiertos
+                    }
+                    set_grab(&mut input, false, &mut canvas);
+                    // en pantalla completa la ventana de ajustes quedaría debajo
+                    let w = canvas.window_mut();
+                    if w.fullscreen_state() != sdl2::video::FullscreenType::Off {
+                        let _ = w.set_fullscreen(sdl2::video::FullscreenType::Off);
+                        restore_fullscreen = true;
+                    }
+                    match std::env::current_exe().and_then(|exe| std::process::Command::new(exe).args(["ajustes", "--partida"]).spawn()) {
+                        Ok(c) => {
+                            log::info!("ajustes abiertos (F8)");
+                            ajustes = Some(c);
+                        }
+                        Err(e) => log::warn!("no se pudieron abrir los ajustes: {e}"),
+                    }
+                }
                 Event::KeyDown { keycode: Some(Keycode::F12), repeat: false, .. } => {
                     let g = !input.grabbed;
                     set_grab(&mut input, g, &mut canvas);
@@ -176,7 +226,7 @@ pub fn run(sdl: sdl2::Sdl, ctx: Ctx) -> Result<()> {
                 Event::KeyDown { scancode: Some(sc), repeat: false, .. } => input.press(Bind::Key(sc), true),
                 Event::KeyUp { scancode: Some(sc), .. } => input.press(Bind::Key(sc), false),
                 Event::MouseButtonDown { mouse_btn, .. } => {
-                    if !input.grabbed && cfg.input.keyboard_mouse {
+                    if !input.grabbed && input.keyboard_mouse() {
                         set_grab(&mut input, true, &mut canvas);
                     } else {
                         input.press(Bind::Mouse(mouse_index(mouse_btn)), true);
@@ -228,6 +278,15 @@ pub fn run(sdl: sdl2::Sdl, ctx: Ctx) -> Result<()> {
                     stats.netlog = format!("red {kbps} kbps, {fps} fps, {lost} pérdidas");
                     stats.net = format!("{:.1} Mbps · {fps} fps red{}", kbps as f32 / 1000.0, if lost > 0 { format!(" · {lost} pérdidas") } else { String::new() });
                 }
+                NetEvent::IdleWarning(secs) => {
+                    if actividad.elapsed() < Duration::from_secs(150) {
+                        toque_hasta = Some(Instant::now() + Duration::from_millis(150));
+                        ultimo_toque = Instant::now();
+                    } else {
+                        status = format!("Inactivo: la consola cerrará la partida en {secs} s si no haces nada");
+                        stats.t = Instant::now();
+                    }
+                }
                 NetEvent::Closed(why) => {
                     log::warn!("{why}");
                     break 'main;
@@ -273,11 +332,56 @@ pub fn run(sdl: sdl2::Sdl, ctx: Ctx) -> Result<()> {
             });
         }
 
+        if cfg_check.elapsed() >= Duration::from_millis(500) {
+            cfg_check = Instant::now();
+            let m = mtime();
+            if m != cfg_mtime {
+                cfg_mtime = m;
+                match crate::config::Config::load() {
+                    Ok(c) => {
+                        input.reload(&c.input);
+                        log::info!("ajustes aplicados en partida");
+                    }
+                    Err(e) => log::warn!("config.toml no válido, se ignora: {e}"),
+                }
+            }
+            if ajustes.as_mut().is_some_and(|c| !matches!(c.try_wait(), Ok(None))) {
+                ajustes = None;
+                if std::mem::take(&mut restore_fullscreen) {
+                    let _ = canvas.window_mut().set_fullscreen(sdl2::video::FullscreenType::Desktop);
+                }
+                canvas.window_mut().raise();
+            }
+        }
+
         // Input: envía en cuanto cambia (y como latido cada 16 ms)
         input.tick();
-        let pads = input.state();
-        if pads != last_sent || last_send.elapsed() >= Duration::from_millis(16) || meta.len() >= 8 {
-            let pkt = enc.packet(&meta, &pads);
+        let mut pads = input.state();
+        if actividad.elapsed() < Duration::from_secs(90) && ultimo_toque.elapsed() >= Duration::from_secs(60) {
+            toque_hasta = Some(Instant::now() + Duration::from_millis(150));
+            ultimo_toque = Instant::now();
+            if status.starts_with("Inactivo") {
+                status.clear();
+            }
+        }
+        if let Some(t) = toque_hasta {
+            if Instant::now() < t {
+                if pads.is_empty() {
+                    pads.push(protocol::Gamepad::default());
+                }
+                let p = &mut pads[0];
+                if p.lx.abs() < 0.01 && p.ly.abs() < 0.01 {
+                    p.lx = 0.004;
+                }
+            } else {
+                toque_hasta = None;
+            }
+        }
+        let (mouse_frames, key_frames) = input.take_native();
+        let native_pending = !mouse_frames.is_empty() || !key_frames.is_empty();
+        let something = native_pending || !pads.is_empty() || !meta.is_empty() || pads != last_sent;
+        if something && (native_pending || pads != last_sent || last_send.elapsed() >= Duration::from_millis(16) || meta.len() >= 8) {
+            let pkt = enc.packet_mkb(&meta, &pads, &mouse_frames, &key_frames);
             meta.clear();
             if ctx.cmds.send(Cmd::Input(pkt)).is_err() {
                 break 'main;
@@ -311,6 +415,10 @@ pub fn run(sdl: sdl2::Sdl, ctx: Ctx) -> Result<()> {
         }
     }
 
+    if let Some(mut c) = ajustes {
+        let _ = c.kill();
+        let _ = c.wait();
+    }
     drop(audio_dev);
     let _ = ctx.cmds.send(Cmd::Quit);
     ctx.waker.wake();
