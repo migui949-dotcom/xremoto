@@ -235,6 +235,9 @@ pub fn run(
     let (mut st_bytes, mut st_frames, mut st_lost, mut st_t) = (0usize, 0u32, 0u32, Instant::now());
     let start = Instant::now();
     let (mut st_unique, mut last_ts) = (0u32, 0u32);
+    // ICE «Disconnected» suele ser un microcorte que se recupera solo: solo se cierra si dura
+    let mut ice_lost: Option<Instant> = None;
+    const ICE_GRACIA: Duration = Duration::from_secs(15);
 
     events(NetEvent::Status("Conectando (ICE/DTLS)...".into()));
 
@@ -278,8 +281,14 @@ pub fn run(
                     Event::IceConnectionStateChange(s) => {
                         log::info!("ICE: {s:?}");
                         if s == IceConnectionState::Disconnected {
-                            events(NetEvent::Closed("conexión perdida".into()));
-                            return Ok(());
+                            if ice_lost.is_none() {
+                                ice_lost = Some(Instant::now());
+                                events(NetEvent::Status("Conexión inestable, reintentando...".into()));
+                            }
+                        } else if let Some(t) = ice_lost.take() {
+                            log::info!("conexión recuperada tras {:.1} s", t.elapsed().as_secs_f32());
+                            events(NetEvent::Status(String::new()));
+                            need_keyframe = true;
                         }
                     }
                     Event::Connected => {
@@ -355,6 +364,11 @@ pub fn run(
             log::debug!("timestamps únicos/s: {st_unique}");
             st_unique = 0;
             st_t = Instant::now();
+        }
+
+        if ice_lost.is_some_and(|t| t.elapsed() >= ICE_GRACIA) {
+            events(NetEvent::Closed(format!("conexión perdida (sin respuesta de la consola en {} s)", ICE_GRACIA.as_secs())));
+            return Ok(());
         }
 
         // 3) Esperar datos de red (o el timeout que pida str0m)

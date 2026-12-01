@@ -146,10 +146,14 @@ pub fn run(sdl: sdl2::Sdl, ctx: Ctx) -> Result<()> {
 
         for ev in evs {
             match ev {
-                Event::Quit { .. } => break 'main,
+                Event::Quit { .. } => {
+                    log::info!("ventana cerrada");
+                    break 'main
+                }
                 Event::KeyDown { keycode: Some(Keycode::Q), keymod, .. }
                     if keymod.intersects(Mod::LCTRLMOD | Mod::RCTRLMOD) && keymod.intersects(Mod::LSHIFTMOD | Mod::RSHIFTMOD) =>
                 {
+                    log::info!("salida con Ctrl+Mayús+Q");
                     break 'main
                 }
                 Event::KeyDown { keycode: Some(Keycode::F11), repeat: false, .. } => {
@@ -213,7 +217,9 @@ pub fn run(sdl: sdl2::Sdl, ctx: Ctx) -> Result<()> {
         while let Ok(ev) = ctx.net_events.try_recv() {
             match ev {
                 NetEvent::Status(s) => {
-                    log::info!("{s}");
+                    if !s.is_empty() {
+                        log::info!("{s}");
+                    }
                     status = s;
                 }
                 NetEvent::Connected => {}

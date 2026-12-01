@@ -90,6 +90,9 @@ fn init_log(file: &str) {
     if !std::io::stderr().is_terminal() {
         if let Some(dir) = directories::ProjectDirs::from("", "", "xremoto").map(|d| d.cache_dir().to_path_buf()) {
             let _ = std::fs::create_dir_all(&dir);
+            // Conserva el registro de la vez anterior (p. ej. si la partida se cerró sola)
+            let f = dir.join(file);
+            let _ = std::fs::rename(&f, f.with_extension("anterior.log"));
             if let Ok(f) = std::fs::File::create(dir.join(file)) {
                 b.target(env_logger::Target::Pipe(Box::new(f)));
             }
