@@ -1,3 +1,4 @@
+mod actualizar;
 mod api;
 mod app;
 mod audio;
@@ -31,6 +32,12 @@ enum Cmd {
     },
     /// Lista tus consolas
     Consolas,
+    /// Descarga e instala la última versión si hay una más nueva
+    Actualizar {
+        /// Instala esta versión concreta (p. ej. 0.3.1) aunque no sea más nueva
+        #[arg(hide = true)]
+        version: Option<String>,
+    },
     /// Abre la app (inicio y ajustes). Es lo que hace `xremoto` sin argumentos.
     #[command(alias = "inicio")]
     Ajustes,
@@ -113,6 +120,22 @@ fn run(cli: Cli) -> Result<()> {
             } else {
                 auth.login_device_code()?;
             }
+        }
+        Cmd::Actualizar { version } => {
+            let v = match version {
+                Some(v) => v,
+                None => {
+                    let v = actualizar::ultima()?;
+                    if !actualizar::es_mas_nueva(&v) {
+                        println!("Ya tienes la última versión (v{}).", actualizar::ACTUAL);
+                        return Ok(());
+                    }
+                    v
+                }
+            };
+            println!("Instalando v{v}…");
+            let exe = actualizar::instalar(&v)?;
+            println!("✓ xremoto v{v} instalado en {}", exe.display());
         }
         Cmd::Consolas => {
             let api = home_api(&mut auth)?;

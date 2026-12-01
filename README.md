@@ -36,8 +36,11 @@ curl -fLO https://github.com/migui949-dotcom/xremoto/releases/latest/download/xr
 tar -xzf xremoto-linux-x86_64.tar.gz && ./xremoto/instalar.sh
 ```
 
-> 🔒 Mientras el repositorio sea privado, la descarga solo funciona estando conectado a GitHub con una cuenta con acceso.
-> Desde la terminal: `gh release download -R migui949-dotcom/xremoto -p '*.tar.gz'`
+### 🔄 Actualizar
+
+Desde la v0.4.0, xremoto avisa al abrirse cuando hay una versión nueva: pulsa **Actualizar** y luego **Reiniciar xremoto**. También desde la terminal: `xremoto actualizar`.
+Si tienes una versión anterior a la 0.4.0, descárgala e instálala otra vez como arriba (una sola vez; tus ajustes y tu sesión se conservan).
+Para no buscar actualizaciones: `buscar_actualizaciones = false` en `~/.config/xremoto/config.toml`.
 
 ---
 

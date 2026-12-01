@@ -20,6 +20,8 @@ pub struct Config {
     pub video: Video,
     pub audio: Audio,
     pub input: Input,
+    /// Al abrir xremoto, mirar en GitHub si hay versión nueva.
+    pub buscar_actualizaciones: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -87,6 +89,7 @@ impl Default for Config {
             video: Video::default(),
             audio: Audio::default(),
             input: Input::default(),
+            buscar_actualizaciones: true,
         }
     }
 }

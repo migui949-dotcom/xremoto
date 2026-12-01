@@ -160,6 +160,46 @@ fn spawn_login(acct: Shared, ctx: egui::Context) {
     });
 }
 
+/// Estado de la búsqueda/instalación de actualizaciones.
+#[derive(Default, Clone)]
+enum Upd {
+    #[default]
+    Nada,
+    Disponible(String),
+    Instalando(String),
+    Hecho(String, std::path::PathBuf),
+    Error(String),
+}
+
+type SharedUpd = std::sync::Arc<std::sync::Mutex<Upd>>;
+
+fn spawn_buscar(upd: SharedUpd, ctx: egui::Context) {
+    std::thread::spawn(move || match crate::actualizar::ultima() {
+        Ok(v) if crate::actualizar::es_mas_nueva(&v) => {
+            log::info!("hay versión nueva: {v}");
+            *upd.lock().unwrap() = Upd::Disponible(v);
+            ctx.request_repaint();
+        }
+        Ok(_) => {}
+        Err(e) => log::warn!("no se pudo comprobar si hay actualizaciones: {e}"),
+    });
+}
+
+fn spawn_instalar(upd: SharedUpd, v: String, ctx: egui::Context) {
+    *upd.lock().unwrap() = Upd::Instalando(v.clone());
+    std::thread::spawn(move || {
+        let r = crate::actualizar::instalar(&v);
+        *upd.lock().unwrap() = match r {
+            Ok(exe) => Upd::Hecho(v, exe),
+            Err(e) => {
+                log::error!("actualización: {e:#}");
+                Upd::Error(format!("No se pudo actualizar: {e:#}"))
+            }
+        };
+        ctx.request_repaint();
+    });
+}
+
 #[derive(PartialEq, Clone, Copy)]
 enum Tab {
     Cuenta,
@@ -170,6 +210,7 @@ enum Tab {
 
 struct Panel {
     acct: Shared,
+    upd: SharedUpd,
     started: bool,
     cfg: Config,
     tab: Tab,
@@ -190,7 +231,7 @@ impl Panel {
             Ok("video") => Tab::Video,
             _ => Tab::Cuenta,
         };
-        Ok(Panel { acct, started: false, cfg: Config::load()?, tab, capturing: None, capture_mods: Default::default(), dirty: false, msg: None })
+        Ok(Panel { acct, upd: Default::default(), started: false, cfg: Config::load()?, tab, capturing: None, capture_mods: Default::default(), dirty: false, msg: None })
     }
 
     fn keys_for(&self, target: &str) -> Vec<String> {
@@ -525,6 +566,51 @@ impl Panel {
         self.dirty |= ch;
     }
 
+    fn aviso_actualizacion(&mut self, ui: &mut egui::Ui) {
+        let estado = self.upd.lock().unwrap().clone();
+        if matches!(estado, Upd::Nada) {
+            return;
+        }
+        let verde = Color32::from_rgb(80, 200, 80);
+        egui::Frame::group(ui.style()).show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| match &estado {
+                Upd::Nada => {}
+                Upd::Disponible(v) => {
+                    ui.label(RichText::new(format!("Hay una versión nueva: v{v}")).strong());
+                    if crate::actualizar::destino().is_some() {
+                        if ui.button(RichText::new("Actualizar").strong()).clicked() {
+                            spawn_instalar(self.upd.clone(), v.clone(), ui.ctx().clone());
+                        }
+                    } else {
+                        ui.label(RichText::new("(compilación de desarrollo: git pull + cargo build)").weak());
+                    }
+                    if ui.button("Ahora no").clicked() {
+                        *self.upd.lock().unwrap() = Upd::Nada;
+                    }
+                }
+                Upd::Instalando(v) => {
+                    ui.spinner();
+                    ui.label(format!("Descargando e instalando v{v}…"));
+                }
+                Upd::Hecho(v, exe) => {
+                    ui.label(RichText::new(format!("✓ Actualizado a v{v}")).color(verde).strong());
+                    if ui.button(RichText::new("Reiniciar xremoto").strong()).clicked() {
+                        if std::process::Command::new(exe).spawn().is_ok() {
+                            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                    }
+                }
+                Upd::Error(e) => {
+                    ui.colored_label(Color32::from_rgb(230, 120, 80), e);
+                    if ui.button("Cerrar").clicked() {
+                        *self.upd.lock().unwrap() = Upd::Nada;
+                    }
+                }
+            });
+        });
+        ui.add_space(6.0);
+    }
+
     fn save(&mut self) {
         let r = toml::to_string_pretty(&self.cfg)
             .map_err(|e| anyhow!(e))
@@ -547,6 +633,9 @@ impl eframe::App for Panel {
                 if self.acct.lock().unwrap().logged {
                     spawn_consoles(self.acct.clone(), ui.ctx().clone());
                 }
+                if self.cfg.buscar_actualizaciones {
+                    spawn_buscar(self.upd.clone(), ui.ctx().clone());
+                }
             }
             ui.horizontal(|ui| {
                 ui.heading(RichText::new("xremoto").strong());
@@ -555,8 +644,12 @@ impl eframe::App for Panel {
                 ui.selectable_value(&mut self.tab, Tab::Controles, "Controles");
                 ui.selectable_value(&mut self.tab, Tab::Raton, "Ratón y mando");
                 ui.selectable_value(&mut self.tab, Tab::Video, "Vídeo y audio");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(RichText::new(format!("v{}", crate::actualizar::ACTUAL)).weak());
+                });
             });
             ui.separator();
+            self.aviso_actualizacion(ui);
             match self.tab {
                 Tab::Cuenta => self.cuenta(ui),
                 Tab::Controles => self.controles(ui),
